@@ -8,7 +8,7 @@ import {
   linkPartners,
   linkSibling,
 } from '../model/ops';
-import { childrenOf, parentsOf, siblingsOf, spousesOf, unionsOf } from '../model/queries';
+import { childrenOf, parentFamiliesOf, parentsOf, siblingsOf, spousesOf, unionsOf } from '../model/queries';
 import type { Person, PersonId, Sex, TreeData } from '../model/types';
 import { apply, getState, select } from '../state/store';
 import { useNameOf } from './format';
@@ -29,6 +29,7 @@ export type RelativeKind =
 
 interface PickerState {
   title: string;
+  sharedWith?: string;
   defaults: PickerDefaults;
   exclude: PersonId[];
   /** Выбор «второй родитель» для ребёнка, если у человека несколько союзов */
@@ -61,11 +62,19 @@ export function useAddRelative() {
 
     if (kind === 'father' || kind === 'mother' || kind === 'parent') {
       const sex: Sex = kind === 'father' ? 'M' : kind === 'mother' ? 'F' : 'U';
+      const families = parentFamiliesOf(tree, personId).filter((f) =>
+        f.children.some((c) => c.id === personId && c.relation === 'birth'));
+      const family = families.find((f) => f.partners.length === 1) ?? families.find((f) => !f.partners.length);
+      const others = family?.children.filter((c) => c.id !== personId).map((c) => nameOf(tree.people[c.id]));
       open({
+        sharedWith: others?.join(', '),
         title: t(kind === 'father' ? 'picker.titleFather' : kind === 'mother' ? 'picker.titleMother' : 'picker.titleParent'),
         // Фамилию подставляем отцу и «родителю вообще» (чаще всего первым добавляют отца)
-        defaults: { sex, surname: sex === 'F' ? undefined : surname },
-        exclude: parentsOf(tree, personId).map((p) => p.person.id),
+        defaults: { sex, fixedSex: sex !== 'U', surname: sex === 'F' ? undefined : surname },
+        exclude: [
+          ...parentsOf(tree, personId).map((p) => p.person.id),
+          ...(family?.children.map((c) => c.id) ?? []),
+        ],
         link: (tr, pid) => linkParent(tr, personId, pid).tree,
       });
     } else if (kind === 'spouse') {
@@ -160,6 +169,7 @@ export function useAddRelative() {
   const dialog = picker ? (
     <PersonPicker
       title={picker.title}
+      sharedWith={picker.sharedWith}
       defaults={picker.defaults}
       exclude={picker.exclude}
       familyChoices={picker.familyChoices}

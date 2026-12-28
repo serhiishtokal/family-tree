@@ -1,3 +1,5 @@
+import { languagePicker } from './language';
+import { tr, peopleCount } from '../core/language';
 import { archiveKey } from './password';
 import type { GedNode } from '../core/gedcom';
 import { $, esc } from './dom';
@@ -38,61 +40,72 @@ export function header() {
     '</small></span>' +
     ico('down', 15);
   $('nav').innerHTML = [
-    ['tree', 'Tree', 'tree'],
-    ['people', 'People', 'people'],
-    ['sources', 'Sources', 'book'],
-    ['studio', 'Studio', 'leaf'],
+    ['tree', tr('Tree'), 'tree'],
+    ['people', tr('People'), 'people'],
+    ['sources', tr('Sources'), 'book'],
+    ['studio', tr('Studio'), 'leaf'],
   ]
     .map(([id, t, i]) => btn('view', t, i, state.view === id ? 'active' : '', id, t))
     .join('');
   $('tools').innerHTML =
-    '<button data-act="undo" aria-label="Undo last change" title="Undo last change (Ctrl + Z)" ' +
+    languagePicker(true) +
+    '<button data-act="undo" aria-label="' +
+    tr('Undo last change') +
+    '" title="' +
+    tr('Undo last change (Ctrl + Z)') +
+    '" ' +
     (!historyStack.length ? 'disabled' : '') +
     '>' +
     ico('undo') +
     '</button>' +
-    btn('files', 'File', 'file', 'fileBtn', '', 'File options') +
+    btn('files', tr('File'), 'file', 'fileBtn', '', tr('File options')) +
     btn(
       'exportArchive',
-      'Export archive',
+      tr('Export archive'),
       'save',
       'primary' + (state.dirty ? ' dirty' : ''),
       '',
-      'Export archive',
+      tr('Export archive'),
     );
   $('searchIcon').innerHTML = ico('search', 17);
   $('search').value = state.query;
-  document.title = (state.dirty ? '• ' : '') + state.tree.name + ' · Family archive';
+  document.title = (state.dirty ? '• ' : '') + state.tree.name + ' · ' + tr('Family archive');
 }
 export function treeMenu(anchor: HTMLElement) {
   pop(
     anchor,
-    '<h3>My trees</h3>' +
+    '<h3>' +
+      tr('My trees') +
+      '</h3>' +
       state.db.trees
         .map((t) =>
           btn('switch', t.name, t === state.tree ? 'check' : 'tree', t === state.tree ? 'chosen' : '', t.key),
         )
         .join('') +
       '<hr>' +
-      btn('newTree', 'Create a tree', 'plus') +
-      btn('rename', 'Rename this tree', 'edit') +
-      btn('import', 'Import GEDCOM', 'upload'),
+      btn('newTree', tr('Create a tree'), 'plus') +
+      btn('rename', tr('Rename this tree'), 'edit') +
+      btn('import', tr('Import GEDCOM'), 'upload'),
   );
 }
 export function filesMenu(anchor: HTMLElement) {
   pop(
     anchor,
-    '<h3>Trees, photos and files</h3>' +
-      btn('openArchive', 'Open archive', 'upload') +
-      btn('exportArchive', 'Export archive', 'save') +
-      btn('save', 'Save standalone HTML', 'file') +
-      btn('protect', archiveKey ? 'Archive password · On' : 'Archive password', 'link') +
-      btn('studio', 'Open Studio', 'leaf') +
-      '<hr><h3>Genealogy files</h3>' +
-      btn('import', 'Import GEDCOM', 'upload') +
-      btn('export', 'Export this tree (.ged)', 'save') +
+    '<h3>' +
+      tr('Trees, photos and files') +
+      '</h3>' +
+      btn('openArchive', tr('Open archive'), 'upload') +
+      btn('exportArchive', tr('Export archive'), 'save') +
+      btn('save', tr('Save standalone HTML'), 'file') +
+      btn('protect', archiveKey ? tr('Archive password · On') : tr('Archive password'), 'link') +
+      btn('studio', tr('Open Studio'), 'leaf') +
+      '<hr><h3>' +
+      tr('Genealogy files') +
+      '</h3>' +
+      btn('import', tr('Import GEDCOM'), 'upload') +
+      btn('export', tr('Export this tree (.ged)'), 'save') +
       '<hr>' +
-      btn('help', 'How to use this file', 'help'),
+      btn('help', tr('How to use this file'), 'help'),
   );
 }
 export function rowPerson(p: GedNode, description = '', act = 'goto', right = '') {
@@ -133,7 +146,7 @@ export function searchResults() {
       .slice(0, 40)
       .map((p) => rowPerson(p, [lifespan(p), p.id].filter(Boolean).join(' · ')))
       .join('') +
-    (results.length > 40 ? notice('Type more to narrow the results.') : '');
+    (results.length > 40 ? notice(tr('Type more to narrow the results.')) : '');
 }
 export function gotoPerson(id: string, target = 'tree') {
   if (!state.D.origin.has(id)) return;
@@ -171,7 +184,9 @@ export function register() {
   if (state.view === 'sources') {
     const src = rec(state.sourceId);
     box.innerHTML =
-      '<div class="pageHead"><div><h1>Sources</h1>' +
+      '<div class="pageHead"><div><h1>' +
+      tr('Sources') +
+      '</h1>' +
       notice(
         count(state.D.sources.length, 'source', 'sources') +
           ' · ' +
@@ -203,7 +218,7 @@ export function register() {
             )
             .join('') +
           '</div>'
-        : notice('No separate source records in this tree.'));
+        : notice(tr('No separate source records in this tree.')));
     if (src) {
       box.innerHTML +=
         '<div class="sheet"><h2>' +
@@ -213,7 +228,7 @@ export function register() {
         '<p class="prose">' +
         esc(clean(lines(get(src, 'TEXT')))) +
         '</p>' +
-        sectionHead('Citations') +
+        sectionHead(tr('Citations')) +
         (state.D.citations.get(src.id) || [])
           .map(({ p, a }) =>
             rowPerson(
@@ -259,26 +274,43 @@ export function register() {
       arr.length <= pageSize
         ? ''
         : '<div class="pageNav">' +
-          (pageIndex ? btn('prevPage', 'Previous') : '') +
+          (pageIndex ? btn('prevPage', tr('Previous')) : '') +
           '<span>' +
           (pageStart + 1) +
           '–' +
           Math.min(pageStart + pageSize, arr.length) +
-          ' of ' +
+          tr(' of ') +
           arr.length +
           '</span>' +
-          (pageStart + pageSize < arr.length ? btn('nextPage', 'Next') : '') +
+          (pageStart + pageSize < arr.length ? btn('nextPage', tr('Next')) : '') +
           '</div>';
     const options = (items: string[], active: string) =>
-      items.map((o) => '<option ' + (o === active ? 'selected' : '') + '>' + o + '</option>').join('');
+      items
+        .map(
+          (o) =>
+            '<option value="' +
+            esc(o) +
+            '" ' +
+            (o === active ? 'selected' : '') +
+            '>' +
+            esc(tr(o)) +
+            '</option>',
+        )
+        .join('');
     box.innerHTML =
-      '<div class="pageHead"><div><h1>People</h1>' +
-      notice(arr.length + ' of ' + state.D.people.length + ' people') +
+      '<div class="pageHead"><div><h1>' +
+      tr('People') +
+      '</h1>' +
+      notice(peopleCount(arr.length, state.D.people.length)) +
       '</div>' +
-      btn('add', 'Add person', 'plus', 'primary') +
-      '</div><div class="filters"><select id="filter" aria-label="Filter people">' +
+      btn('add', tr('Add person'), 'plus', 'primary') +
+      '</div><div class="filters"><select id="filter" aria-label="' +
+      tr('Filter people') +
+      '">' +
       options(['All', 'Unlinked', 'With photos', 'Deceased'], state.filterMode) +
-      '</select><select id="sort" aria-label="Sort people">' +
+      '</select><select id="sort" aria-label="' +
+      tr('Sort people') +
+      '">' +
       options(['Name', 'Birth year', 'Record ID'], state.sortMode) +
       '</select></div>' +
       pagination +
@@ -296,7 +328,7 @@ export function register() {
             '<span><b>' +
             esc(label(p)) +
             '</b><small>' +
-            esc([p.id, sexLabel(p), isSolo(p) ? 'Unlinked' : ''].filter(Boolean).join(' · ')) +
+            esc([p.id, tr(sexLabel(p)), isSolo(p) ? tr('Unlinked') : ''].filter(Boolean).join(' · ')) +
             '</small></span><span class="rowFact">' +
             esc(lifespan(p)) +
             '<small>' +
@@ -306,7 +338,7 @@ export function register() {
             '</button>',
         )
         .join('') +
-      (arr.length ? '' : notice('No people match the current filters.')) +
+      (arr.length ? '' : notice(tr('No people match the current filters.'))) +
       '</div>' +
       pagination;
   }
@@ -332,7 +364,8 @@ export const tagNames: Record<string, string> = {
 };
 export function rawBlock(n: GedNode) {
   return (
-    '<details><summary>GEDCOM record · ' +
+    '<details><summary>' +
+    tr('GEDCOM record · ') +
     esc(n.id) +
     '</summary><pre>' +
     esc(serialize([n]).trim()) +
@@ -362,7 +395,7 @@ export function fact(a: GedNode, extra = '') {
   );
   return (
     '<div class="fact"><b>' +
-    esc(v(a, 'TYPE') || tagNames[a.t] || a.t) +
+    esc(v(a, 'TYPE') || (tagNames[a.t] ? tr(tagNames[a.t]) : a.t)) +
     '</b>' +
     parts.map((s) => '<div>' + esc(s) + '</div>').join('') +
     '</div>'
@@ -377,7 +410,7 @@ export function facts(p: GedNode) {
     )
     .map((a) =>
       a.t === 'RESI' && v(a, 'EMAIL') && a.c.length === 1
-        ? '<div class="fact"><b>Email</b><div>' + esc(v(a, 'EMAIL')) + '</div></div>'
+        ? '<div class="fact"><b>' + tr('Email') + '</b><div>' + esc(v(a, 'EMAIL')) + '</div></div>'
         : fact(a),
     );
   for (const i of state.D.unions.get(p.id)!) {
@@ -395,11 +428,11 @@ export function facts(p: GedNode) {
   }
   const notes = noteText(p);
   return (
-    (nick(p) ? sectionHead('Married name') + esc(nick(p)) : '') +
+    (nick(p) ? sectionHead(tr('Married name')) + esc(nick(p)) : '') +
     '<div class="timeline">' +
-    (list.join('') || notice('No events recorded yet.')) +
+    (list.join('') || notice(tr('No events recorded yet.'))) +
     '</div>' +
-    (notes ? sectionHead('Notes') + '<p class="prose">' + esc(notes) + '</p>' : '') +
+    (notes ? sectionHead(tr('Notes')) + '<p class="prose">' + esc(notes) + '</p>' : '') +
     rawBlock(p)
   );
 }
@@ -407,15 +440,16 @@ export function familyPanel(p: GedNode) {
   let html = '';
   for (const [name, ids] of Object.entries(relativesOf(p.id))) {
     if (ids.length)
-      html += sectionHead(name) + ids.map((id) => rowPerson(rec(id), '', 'goto', ico('right', 14))).join('');
+      html +=
+        sectionHead(tr(name)) + ids.map((id) => rowPerson(rec(id), '', 'goto', ico('right', 14))).join('');
   }
-  if (!html) html += notice('No family links recorded.');
+  if (!html) html += notice(tr('No family links recorded.'));
   for (const id of unique([...state.D.origin.get(p.id)!, ...state.D.unions.get(p.id)!])) {
     const f = fam(id);
     html +=
-      sectionHead('Family ' + id, btn('editFamily', 'Manage', 'edit', 'subtle', id)) +
+      sectionHead(tr('Family ') + id, btn('editFamily', tr('Manage'), 'edit', 'subtle', id)) +
       '<p class="muted">' +
-      esc(f.parents.map((i) => label(rec(i))).join(' & ') || 'Parents not listed') +
+      esc(f.parents.map((i) => label(rec(i))).join(' & ') || tr('Parents not listed')) +
       '</p>' +
       f.f.c
         .filter((a) => Object.hasOwn(tagNames, a.t))
@@ -435,14 +469,16 @@ export function recordsPanel(p: GedNode) {
   return (
     attachmentPanel(p) +
     (photos.length
-      ? sectionHead('Photographs') +
+      ? sectionHead(tr('Photographs')) +
         '<div class="photos">' +
         photos
           .map(
             (k) =>
               '<button data-act="photo" data-id="' +
               esc(k) +
-              '"><img alt="Open photograph" src="' +
+              '"><img alt="' +
+              tr('Open photograph') +
+              '" src="' +
               imageURL(k) +
               '"></button>',
           )
@@ -451,10 +487,13 @@ export function recordsPanel(p: GedNode) {
       : '') +
     (media(p).length > photos.length
       ? notice(
-          count(media(p).length, 'photo reference', 'photo references') + ' · ' + photos.length + ' embedded',
+          count(media(p).length, 'photo reference', 'photo references') +
+            ' · ' +
+            photos.length +
+            tr(' embedded'),
         )
       : '') +
-    sectionHead('Sources') +
+    sectionHead(tr('Sources')) +
     (cites
       .map((a) => {
         const s = rec(unref(a.val)),
@@ -471,7 +510,7 @@ export function recordsPanel(p: GedNode) {
           '</div>'
         );
       })
-      .join('') || notice('No source citations.')) +
+      .join('') || notice(tr('No source citations.'))) +
     rawBlock(p)
   );
 }
@@ -487,30 +526,32 @@ export function panel() {
     '<div class="profileTop"><span class="identifier">' +
     esc(p.id) +
     '</span><div>' +
-    btn('edit', 'Edit', 'edit', 'subtle') +
-    btn('more', '', 'dots', '', '', 'More person options') +
-    btn('closePanel', '', 'x', '', '', 'Close details') +
+    btn('edit', tr('Edit'), 'edit', 'subtle') +
+    btn('more', '', 'dots', '', '', tr('More person options')) +
+    btn('closePanel', '', 'x', '', '', tr('Close details')) +
     '</div></div>' +
     '<div class="detailsScroll"><div class="profile">' +
     (portrait(p)
       ? '<button class="portrait" data-act="photo" data-id="' +
         esc(mediaKey(portrait(p))) +
-        '" title="Open photograph">' +
+        '" title="' +
+        tr('Open photograph') +
+        '">' +
         profileImage(p, true) +
         '</button>'
       : profileImage(p, true)) +
     '<h2>' +
     esc(label(p)) +
     '</h2><p class="lifespan">' +
-    esc([sexLabel(p), lifespan(p)].filter(Boolean).join(' · ')) +
+    esc([tr(sexLabel(p)), lifespan(p)].filter(Boolean).join(' · ')) +
     '</p>' +
     '<div class="personTools">' +
-    btn('relative', 'Add relative', 'plus', 'primary') +
-    btn('focus', state.view === 'tree' ? 'Focus' : 'Show tree', 'center', 'outline') +
+    btn('relative', tr('Add relative'), 'plus', 'primary') +
+    btn('focus', state.view === 'tree' ? tr('Focus') : tr('Show tree'), 'center', 'outline') +
     '</div></div>' +
     '<div class="tabs">' +
     ['Facts', 'Family', 'Records']
-      .map((t) => btn('pane', t, '', state.pane === t ? 'current' : '', t))
+      .map((t) => btn('pane', tr(t), '', state.pane === t ? 'current' : '', t))
       .join('') +
     '</div><div class="tabBody">' +
     (state.pane === 'Facts' ? facts(p) : state.pane === 'Family' ? familyPanel(p) : recordsPanel(p)) +

@@ -19,6 +19,7 @@ export type PickChoice = { existing: PersonId } | { create: NewPerson };
 
 export interface PickerDefaults {
   sex?: Sex;
+  fixedSex?: boolean;
   surname?: string;
   /** Имя отца — из него получается отчество (Иван → Иванович / Ивановна) */
   father?: string;
@@ -32,6 +33,7 @@ const MAX_MATCHES = 8;
 
 export function PersonPicker({
   title,
+  sharedWith,
   defaults,
   exclude,
   familyChoices,
@@ -39,6 +41,7 @@ export function PersonPicker({
   onClose,
 }: {
   title: string;
+  sharedWith?: string;
   defaults: PickerDefaults;
   exclude: PersonId[];
   /** «Второй родитель» — если у человека несколько союзов */
@@ -97,10 +100,10 @@ export function PersonPicker({
     if (!given.trim()) return [];
     const skip = new Set(exclude);
     return Object.values(tree.people)
-      .filter((p) => !skip.has(p.id) && matchesQuery(p, query))
+      .filter((p) => !skip.has(p.id) && (!defaults.fixedSex || p.sex === sex || p.sex === 'U') && matchesQuery(p, query))
       .sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
       .slice(0, MAX_MATCHES);
-  }, [tree.people, query, given, exclude]);
+  }, [tree.people, query, given, exclude, defaults.fixedSex, sex]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -124,6 +127,7 @@ export function PersonPicker({
   return (
     <Modal title={title} onClose={onClose}>
       <form className="form" onSubmit={submit}>
+        {sharedWith && <p>{t('picker.sharedParent', { names: sharedWith })}</p>}
         <div className="form-grid form-grid-2">
           <label className="field">
             <span>{t('person.given')}</span>
@@ -158,7 +162,9 @@ export function PersonPicker({
         </div>
         <div className="field">
           <span>{t('person.sex')}</span>
-          <SexToggle value={sex} onChange={setSex} />
+          <fieldset disabled={defaults.fixedSex} style={{ border: 0, padding: 0, margin: 0 }}>
+            <SexToggle value={sex} onChange={setSex} />
+          </fieldset>
         </div>
         {familyChoices && familyChoices.length > 1 && (
           <label className="field">

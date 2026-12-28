@@ -1,3 +1,4 @@
+import { tr } from './language';
 export interface GedNode {
   t: string;
   val: string;
@@ -154,14 +155,14 @@ export const surname = (p: MaybeNode) => v(get(p, 'NAME'), 'SURN') || v(p, 'NAME
 export const label = (p: MaybeNode) =>
   v(p, 'NAME').replaceAll('/', '').trim().replace(/\s+/g, ' ') ||
   [given(p), surname(p)].filter(Boolean).join(' ') ||
-  'Unnamed · ' + (p?.id || '');
+  tr('Unnamed · ') + (p?.id || '');
 export const nick = (p: MaybeNode) => v(get(p, 'NAME'), '_MARNM');
 export const year = (s: string) => s?.match(/\b\d{4}\b/g)?.at(-1) || '';
 export const shortDate = (s: string) => {
   const y = year(s);
   if (!y) return s || '';
   const start = s.startsWith('FROM ') ? year(s.split(' TO ')[0]) : '';
-  return (s.match(/^ABT /i) ? 'c. ' : '') + (start && start !== y ? start + '–' : '') + y;
+  return (s.match(/^ABT /i) ? tr('c. ') : '') + (start && start !== y ? start + '–' : '') + y;
 };
 export const contact = (p: MaybeNode, t: string) => all(p, 'RESI').find((r) => get(r, t));
 export const addressOf = (p: MaybeNode) => {
@@ -173,8 +174,8 @@ export const dateOf = (p: MaybeNode, tag: string) => v(get(p, tag), 'DATE');
 export const lifespan = (p: MaybeNode) => {
   const b = shortDate(dateOf(p, 'BIRT')),
     d = shortDate(dateOf(p, 'DEAT'));
-  if (get(p, 'DEAT')) return b || d ? (b || '?') + ' – ' + (d || '?') : 'Deceased';
-  return b ? 'b. ' + b : '';
+  if (get(p, 'DEAT')) return b || d ? (b || '?') + ' – ' + (d || '?') : tr('Deceased');
+  return b ? tr('b. ') + b : '';
 };
 export const sexLabel = (p: MaybeNode) =>
   (({ F: 'Female', M: 'Male' }) as Record<string, string>)[v(p, 'SEX')] || 'Unspecified';

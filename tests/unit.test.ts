@@ -1,3 +1,7 @@
+import { availableParents } from '../src/core/parents';
+import { count, setArchiveLanguage, translateError } from '../src/core/language';
+import { parseFuzzyDate, formatFuzzyDate } from '../src/studio/model/dates';
+import { bloodTermUk } from '../src/studio/model/kinshipTerms';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import JSZip from 'jszip';
@@ -191,5 +195,55 @@ describe('records, edits and layout', () => {
     for (const p of pos.values())
       for (const q of pos.values())
         if (p !== q && p.y === q.y) expect(Math.abs(p.x - q.x)).toBeGreaterThanOrEqual(218);
+  });
+});
+
+describe('missing parents', () => {
+  const tree = (ged: string) => index(parse(ged));
+  const sampleGed = sample().trees[0].ged;
+  it('distinguishes an empty family, one recorded role, and two parents', () => {
+    const data = tree(sampleGed);
+    expect(availableParents(data, 'I1')).toEqual(['father', 'mother']);
+    expect(availableParents(data, 'I2')).toEqual(['father']);
+    const both = tree(sampleGed.replace('0 @F1@ FAM', '0 @I3@ INDI\n0 @F1@ FAM\n1 HUSB @I3@'));
+    expect(availableParents(both, 'I2')).toEqual([]);
+  });
+  it('withholds shortcuts for unresolved references and ambiguous parent families', () => {
+    for (const ged of [
+      sampleGed.replace('1 WIFE @I1@', '1 WIFE @I5@'),
+      sampleGed.replace('1 FAMC @F1@', '1 FAMC @F5@'),
+      sampleGed.replace('0 TRLR', '0 @F2@ FAM\n1 CHIL @I2@\n0 TRLR'),
+    ])
+      expect(availableParents(tree(ged), 'I2')).toEqual([]);
+  });
+});
+describe('Ukrainian display', () => {
+  it('uses the correct forms for counts and preserves identifiers', () => {
+    setArchiveLanguage('uk');
+    try {
+      expect([1, 2, 5, 11, 21, 24].map((n) => count(n, 'person', 'people'))).toEqual([
+        '1 особа',
+        '2 особи',
+        '5 осіб',
+        '11 осіб',
+        '21 особа',
+        '24 особи',
+      ]);
+      expect(translateError('Duplicate record ID I23')).toBe('Повторюється номер запису I23');
+    } finally {
+      setArchiveLanguage('en');
+    }
+  });
+  it('parses month names and round-trips fuzzy dates', () => {
+    expect(parseFuzzyDate('12 березня 1950')).toEqual({ date: { y: 1950, m: 3, d: 12 } });
+    for (const date of ['близько 1940', 'після 1980', 'до 1891', 'між 1901 і 1911']) {
+      expect(formatFuzzyDate(parseFuzzyDate(date), 'uk')).toBe(date);
+      expect(parseFuzzyDate(date)?.date).toBeDefined();
+    }
+  });
+  it('names close family relationships', () => {
+    expect(bloodTermUk(1, 0, 'F')).toBe('мати');
+    expect(bloodTermUk(2, 2, 'M')).toBe('двоюрідний брат');
+    expect(bloodTermUk(0, 3, 'F')).toBe('правнучка');
   });
 });

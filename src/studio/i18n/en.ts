@@ -221,6 +221,7 @@ export const en: EnDictionary = {
     relUnknown: 'not specified',
   },
   picker: {
+    sharedParent: "This parent may also be linked to {{names}} in the same family.",
     titleFather: 'Add father',
     titleMother: 'Add mother',
     titleParent: 'Add parent',
@@ -812,7 +813,7 @@ export const en: EnDictionary = {
     start: 'Start',
     emptyTitle: 'The tree is empty',
     hintSelect: 'Click a person’s card — “+” buttons will appear around it to add relatives.',
-    hintSelected: '“+” on top — parent, right — spouse, bottom — child, left — brother or sister. Right-click for all actions.',
+    hintSelected: 'Add parents above a card. Use + on the right for a spouse, below for a child or on the left for a sibling. Right-click for all actions.',
   },
   errors: {
     op: {

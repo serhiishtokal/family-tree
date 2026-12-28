@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ru } from './ru';
+import { uk } from './uk';
 import { en } from './en';
 import { uz } from './uz';
 import { detectLanguage } from './detect';
@@ -36,6 +37,18 @@ describe('словари', () => {
     const vars = (v: unknown) => String(v).match(/{{\s*\w+\s*}}/g)?.sort() ?? [];
     for (const key of baseKeys(enFlat)) expect(vars(uzFlat[key]), key).toEqual(vars(enFlat[key]));
     for (const [key, value] of Object.entries(uzFlat)) expect(String(value).trim(), key).not.toBe('');
+  });
+
+  it('Ukrainian includes every key, plural form and interpolation variable', () => {
+    const flat = flatten(uk);
+    expect(Object.keys(flat).sort()).toEqual(Object.keys(ruFlat).sort());
+    const vars = (v: unknown) => String(v).match(/{{\s*\w+\s*}}/g)?.sort() ?? [];
+    for (const [key, value] of Object.entries(flat)) {
+      expect(String(value).trim(), key).not.toBe('');
+      expect(vars(value), key).toEqual(vars(ruFlat[key]));
+    }
+    expect(detectLanguage(null, ['uk-UA', 'en'])).toBe('uk');
+    expect(detectLanguage('uk', ['en'])).toBe('uk');
   });
 
   it('нет пустых строк', () => {

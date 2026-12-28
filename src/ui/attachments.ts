@@ -1,3 +1,4 @@
+import { tr } from '../core/language';
 import type { Attachment } from '../core/library';
 import type { GedNode } from '../core/gedcom';
 import { state, rec } from '../core/session';
@@ -8,14 +9,14 @@ import { label } from '../core/gedcom';
 import { transact } from './transactions';
 import { download } from './files';
 export function sizeLabel(bytes: number) {
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
-  return (bytes / 1048576).toFixed(1) + ' MB';
+  if (bytes < 1024) return bytes + tr(' B');
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + tr(' KB');
+  return (bytes / 1048576).toFixed(1) + tr(' MB');
 }
 export function attachmentPanel(p: GedNode) {
   const files = state.tree.attachments.filter((a) => a.person === p.id);
   return (
-    sectionHead('Files', btn('attach', 'Attach files', 'plus', 'subtle')) +
+    sectionHead(tr('Files'), btn('attach', tr('Attach files'), 'plus', 'subtle')) +
     (files.length
       ? files
           .map(
@@ -25,28 +26,32 @@ export function attachmentPanel(p: GedNode) {
               '</b><small>' +
               sizeLabel(a.bytes.length) +
               '</small></span>' +
-              btn('getAttachment', '', 'save', '', a.key, 'Download ' + a.name) +
-              btn('removeAttachment', '', 'x', 'dangerText', a.key, 'Remove ' + a.name) +
+              btn('getAttachment', '', 'save', '', a.key, tr('Download ') + a.name) +
+              btn('removeAttachment', '', 'x', 'dangerText', a.key, tr('Remove ') + a.name) +
               '</div>',
           )
           .join('')
-      : notice('Attach documents, photo albums or ZIP files to this person.'))
+      : notice(tr('Attach documents, photo albums or ZIP files to this person.')))
   );
 }
 export function addAttachments() {
   const person = state.selected;
   modal(
-    'Attach files',
+    tr('Attach files'),
     '<div class="relatedTo">' +
       profileImage(rec(person)) +
       '<b>' +
       esc(label(rec(person))) +
       '</b></div>' +
-      '<label>Select one or more files<input id="attachmentInput" type="file" multiple required></label>' +
+      '<label>' +
+      tr('Select one or more files') +
+      '<input id="attachmentInput" type="file" multiple required></label>' +
       notice(
-        'Each file is kept intact. ZIP files stay closed. Save a new .familytree file or standalone HTML copy to keep these attachments.',
+        tr(
+          'Each file is kept intact. ZIP files stay closed. Save a new .familytree file or standalone HTML copy to keep these attachments.',
+        ),
       ),
-    'Attach files',
+    tr('Attach files'),
     async () => {
       const control = $('attachmentInput');
       const files = Array.from(control.files ?? []);
@@ -65,7 +70,7 @@ export function addAttachments() {
           state.tree.attachments = [...state.tree.attachments, ...incoming];
           state.pane = 'Records';
         },
-        count(files.length, 'file', 'files') + ' attached',
+        count(files.length, 'file', 'files') + tr(' attached'),
         false,
       );
     },
@@ -86,15 +91,15 @@ export function removeAttachment(key: string) {
   const item = personFile(key);
   if (!item) return;
   modal(
-    'Remove attachment',
-    notice('Remove “' + item.name + '” from this person? Previously saved copies stay unchanged.'),
-    'Remove',
+    tr('Remove attachment'),
+    notice(tr('Remove “') + item.name + tr('” from this person? Previously saved copies stay unchanged.')),
+    tr('Remove'),
     () => {
       transact(
         () => {
           state.tree.attachments = state.tree.attachments.filter((a) => a.key !== key);
         },
-        'Attachment removed',
+        tr('Attachment removed'),
         false,
       );
     },

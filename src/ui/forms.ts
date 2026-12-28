@@ -1,3 +1,5 @@
+import { tr } from '../core/language';
+import { availableParents, roleTitle, type ParentRole } from '../core/parents';
 import type { GedNode, MaybeNode } from '../core/gedcom';
 import {
   parse,
@@ -34,22 +36,25 @@ export function addTree(name: string, ged: string) {
     data = index(entries);
   const next = { key: freshKey(), name, ged, home: data.people[0]?.id || '', attachments: [] };
   openTree(next);
+  if (innerWidth < 740) state.openPanel = false;
   closeModal();
   render();
   notify(
-    data.missing ? 'Imported with ' + data.missing + ' unresolved family references.' : 'Opened ' + name,
+    data.missing
+      ? tr('Imported with ') + data.missing + tr(' unresolved family references.')
+      : tr('Opened ') + name,
   );
 }
 export function nameTree(rename: boolean) {
   modal(
-    rename ? 'Rename tree' : 'Create a tree',
-    field('title', 'Tree name', rename ? state.tree.name : '', '', 'required maxlength="100"') +
+    rename ? tr('Rename tree') : tr('Create a tree'),
+    field('title', tr('Tree name'), rename ? state.tree.name : '', '', 'required maxlength="100"') +
       notice(
         rename
-          ? 'This name appears in the tree menu.'
-          : 'Choose Export archive to save all trees, photos and attachments in one .familytree file.',
+          ? tr('This name appears in the tree menu.')
+          : tr('Choose Export archive to save all trees, photos and attachments in one .familytree file.'),
       ),
-    rename ? 'Rename' : 'Create tree',
+    rename ? tr('Rename') : tr('Create tree'),
     (f) => {
       if (!f.title.trim()) throw Error('Enter a tree name.');
       if (rename)
@@ -57,7 +62,7 @@ export function nameTree(rename: boolean) {
           () => {
             state.tree.name = f.title.trim();
           },
-          'Tree renamed',
+          tr('Tree renamed'),
           false,
         );
       else addTree(f.title.trim(), newGed());
@@ -66,7 +71,14 @@ export function nameTree(rename: boolean) {
 }
 export function newRecord(tag: string, prefix: string) {
   let i = 1;
-  while (state.D.byId.has(prefix + i)) i++;
+  // A new record must not accidentally resolve an unrelated missing family reference.
+  const reserved = new Set<string>();
+  if (state.D.missing) {
+    for (const record of state.records)
+      for (const link of record.c)
+        if (['FAMC', 'FAMS', 'CHIL', 'HUSB', 'WIFE'].includes(link.t)) reserved.add(unref(link.val));
+  }
+  while (state.D.byId.has(prefix + i) || reserved.has(prefix + i)) i++;
   const r = node(tag, '', prefix + i);
   state.records.splice(state.records.length - 1, 0, r);
   return r;
@@ -82,42 +94,48 @@ export function fieldsPerson(p: MaybeNode) {
   const died = !!get(p, 'DEAT'),
     bur = get(p, 'BURI');
   return (
-    grid(field('given', 'Given names', given(p)) + field('surname', 'Family name', surname(p))) +
+    grid(field('given', tr('Given names'), given(p)) + field('surname', tr('Family name'), surname(p))) +
     grid(
-      field('married', 'Married name', nick(p)) +
+      field('married', tr('Married name'), nick(p)) +
         choose(
           'sex',
-          'Sex',
+          tr('Sex'),
           [
-            ['U', 'Unspecified'],
-            ['F', 'Female'],
-            ['M', 'Male'],
+            ['U', tr('Unspecified')],
+            ['F', tr('Female')],
+            ['M', tr('Male')],
           ],
           v(p, 'SEX') || 'U',
         ),
     ) +
     grid(
-      field('born', 'Birth date', dateOf(p, 'BIRT'), 'e.g. 3 MAY 1950') +
-        field('birthPlace', 'Birthplace', v(get(p, 'BIRT'), 'PLAC')),
+      field('born', tr('Birth date'), dateOf(p, 'BIRT'), tr('e.g. 3 MAY 1950')) +
+        field('birthPlace', tr('Birthplace'), v(get(p, 'BIRT'), 'PLAC')),
     ) +
     '<label class="inline"><input name="died" id="died" type="checkbox" ' +
     (died ? 'checked' : '') +
-    '>Deceased</label><div id="deathFields" ' +
+    '>' +
+    tr('Deceased') +
+    '</label><div id="deathFields" ' +
     (!died ? 'hidden' : '') +
     '>' +
     grid(
-      field('death', 'Death date', dateOf(p, 'DEAT')) +
-        field('deathPlace', 'Place of death', v(get(p, 'DEAT'), 'PLAC')),
+      field('death', tr('Death date'), dateOf(p, 'DEAT')) +
+        field('deathPlace', tr('Place of death'), v(get(p, 'DEAT'), 'PLAC')),
     ) +
     grid(
-      field('buried', 'Burial date', v(bur, 'DATE')) + field('burialPlace', 'Burial place', v(bur, 'PLAC')),
+      field('buried', tr('Burial date'), v(bur, 'DATE')) +
+        field('burialPlace', tr('Burial place'), v(bur, 'PLAC')),
     ) +
     '</div>' +
-    '<details><summary>Contact and notes</summary>' +
+    '<details><summary>' +
+    tr('Contact and notes') +
+    '</summary>' +
     grid(
-      field('address', 'Address', addressOf(p)) + field('email', 'Email', v(contact(p, 'EMAIL'), 'EMAIL')),
+      field('address', tr('Address'), addressOf(p)) +
+        field('email', tr('Email'), v(contact(p, 'EMAIL'), 'EMAIL')),
     ) +
-    memo('note', 'Notes', lines(get(p, 'NOTE'))) +
+    memo('note', tr('Notes'), lines(get(p, 'NOTE'))) +
     '</details>'
   );
 }
@@ -191,23 +209,23 @@ export function parentCycle(parent: string, child: string) {
   }
   return false;
 }
-export function addToFamily(group: GedNode, p: GedNode, child: boolean) {
+export function addToFamily(group: GedNode, p: GedNode, child: boolean, role?: ParentRole) {
   const back = child ? 'FAMC' : 'FAMS',
     members = group.c.filter((a) => ['CHIL', 'HUSB', 'WIFE'].includes(a.t));
   if (members.some((a) => a.val === ptr(p.id)))
     throw Error('This person is already a member of that family.');
-  const kids = members.filter((a) => a.t === 'CHIL'),
-    parents = members.filter((a) => a.t !== 'CHIL');
-  if (child && all(p, 'FAMC').length)
+  // Include links that are present only on the person in an imported tree.
+  const indexed = state.D.family.get(group.id);
+  const kids = indexed?.kids ?? members.filter((a) => a.t === 'CHIL').map((a) => unref(a.val));
+  const parents = indexed?.parents ?? members.filter((a) => a.t !== 'CHIL').map((a) => unref(a.val));
+  if (child && (all(p, 'FAMC').length || state.D.origin.get(p.id)?.length))
     throw Error('This person already has parents recorded. Manage their family links first.');
-  if (!child && parents.length >= 2) throw Error('Both parent slots are occupied.');
-  if (
-    (child ? parents : kids).some((a) =>
-      child ? parentCycle(unref(a.val), p.id) : parentCycle(p.id, unref(a.val)),
-    )
-  )
+  if (!child && (parents.length >= 2 || members.filter((a) => a.t !== 'CHIL').length >= 2))
+    throw Error('Both parent slots are occupied.');
+  if ((child ? parents : kids).some((a) => (child ? parentCycle(a, p.id) : parentCycle(p.id, a))))
     throw Error('This would make a person their own ancestor.');
-  const preferred = v(p, 'SEX') === 'F' ? 'WIFE' : 'HUSB';
+  const preferred =
+    role === 'mother' ? 'WIFE' : role === 'father' ? 'HUSB' : v(p, 'SEX') === 'F' ? 'WIFE' : 'HUSB';
   const tag = child ? 'CHIL' : get(group, preferred) ? (preferred === 'WIFE' ? 'HUSB' : 'WIFE') : preferred;
   const a = node(tag, ptr(p.id));
   const idx = group.c.findIndex((x) =>
@@ -217,8 +235,8 @@ export function addToFamily(group: GedNode, p: GedNode, child: boolean) {
   else group.c.splice(idx, 0, a);
   p.c.push(node(back, ptr(group.id)));
 }
-export function linkRelative(p: GedNode, kind: string, fid: string) {
-  const self = editable(state.selected);
+export function linkRelative(p: GedNode, kind: string, fid: string, anchor: string, role?: ParentRole) {
+  const self = editable(anchor);
   if (self.id === p.id) throw Error('Choose a different person.');
   const known = relativesOf(self.id);
   if (Object.values(known).some((a) => a.includes(p.id)))
@@ -226,103 +244,166 @@ export function linkRelative(p: GedNode, kind: string, fid: string) {
   if (kind === 'partner' && (parentCycle(self.id, p.id) || parentCycle(p.id, self.id)))
     throw Error('An ancestor and descendant cannot be linked as partners here.');
   const selfIsChild = kind === 'parent' || kind === 'sibling';
+  if (kind === 'parent') {
+    const family = fid ? fam(fid) : undefined;
+    const slots = availableParents(state.D, anchor, family);
+    if (!slots.length || (role && !slots.includes(role)) || (!fid && state.D.origin.get(anchor)?.length))
+      throw Error('This parent slot is unavailable. Check the family links.');
+    if (fid && !family?.kids.includes(anchor)) throw Error('Choose a family of the selected child.');
+    if (role && v(p, 'SEX') === (role === 'father' ? 'F' : 'M'))
+      throw Error('Choose a matching parent or use Add relative.');
+  }
   const group = fid ? editable(fid) : newRecord('FAM', 'F');
   if (!fid) addToFamily(group, self, selfIsChild);
-  addToFamily(group, p, kind === 'child' || kind === 'sibling');
+  if (fid && kind === 'parent') {
+    if (!all(self, 'FAMC').some((n) => unref(n.val) === fid)) self.c.push(node('FAMC', ptr(fid)));
+    if (!all(group, 'CHIL').some((n) => unref(n.val) === anchor)) group.c.push(node('CHIL', ptr(anchor)));
+    const other = fam(fid).parents[0];
+    if (other) {
+      // A prior sex edit can leave the single parent's GEDCOM role out of date.
+      const firstTag = role === 'father' || v(rec(other), 'SEX') === 'F' ? 'WIFE' : 'HUSB';
+      const link = get(group, 'HUSB') ?? get(group, 'WIFE');
+      if (!link) group.c.unshift(node(firstTag, ptr(other)));
+      else if (role) link.t = firstTag;
+    }
+  }
+  addToFamily(group, p, kind === 'child' || kind === 'sibling', role);
 }
-export function familyChoices(kind: string) {
+export function familyChoices(kind: string, anchor: string) {
   const isBirth = kind === 'parent' || kind === 'sibling';
-  const fs = (isBirth ? state.D.origin : state.D.unions).get(state.selected)!.map(fam);
+  const fs = (isBirth ? state.D.origin : state.D.unions).get(anchor)!.map(fam);
   const opts = fs
-    .filter((f) => !['parent', 'partner'].includes(kind) || f.parents.length < 2)
+    .filter((f) =>
+      kind === 'parent'
+        ? availableParents(state.D, anchor, f).length > 0
+        : kind !== 'partner' || f.parents.length < 2,
+    )
     .map((f) => [
       f.id,
-      f.id + ' · ' + (f.parents.map((i) => label(rec(i))).join(' & ') || 'Parents not listed'),
+      f.id + ' · ' + (f.parents.map((i) => label(rec(i))).join(' & ') || tr('Parents not listed')),
     ]);
-  if (!isBirth || fs.length === 0) opts.push(['', fs.length ? 'New family' : 'Create family link']);
+  if (!isBirth || (fs.length === 0 && (kind !== 'parent' || availableParents(state.D, anchor).length)))
+    opts.push(['', fs.length ? tr('New family') : tr('Create family link')]);
   return opts;
 }
-export function personForm(kind: string) {
+export function personForm(kind: string, anchor = state.selected, initial = 'child') {
   const edit = kind === 'edit',
     relative = kind === 'relative',
-    p = edit ? rec(state.selected) : null;
+    p = edit ? rec(anchor) : null;
+  const role = initial === 'father' || initial === 'mother' ? initial : undefined;
+  const relation = role ? 'parent' : initial;
+  const quick = role ? tr(roleTitle[role]) : '';
   const choices = [
-    ['child', 'Child'],
-    ['parent', 'Parent'],
-    ['partner', 'Partner'],
-    ['sibling', 'Sibling'],
-  ].filter(([key]) => !relative || familyChoices(key).length);
-  const existing = relative ? state.D.people.filter((p) => p.id !== state.selected).sort(alpha) : [];
+    ['child', tr('Child')],
+    ['parent', tr('Parent')],
+    ['partner', tr('Partner')],
+    ['sibling', tr('Sibling')],
+  ].filter(([key]) => !relative || familyChoices(key, anchor).length);
+  const existing = relative
+    ? state.D.people
+        .filter((p) => p.id !== anchor && (!role || v(p, 'SEX') !== (role === 'father' ? 'F' : 'M')))
+        .sort(alpha)
+    : [];
   const rel = relative
     ? '<div class="relatedTo">' +
-      profileImage(rec(state.selected)) +
-      '<span>Relative of <b>' +
-      esc(label(rec(state.selected))) +
+      profileImage(rec(anchor)) +
+      '<span>' +
+      tr('Relative of ') +
+      '<b>' +
+      esc(label(rec(anchor))) +
       '</b></span></div>' +
       grid(
-        choose('kind', 'Relationship', choices, 'child') +
+        (role
+          ? '<input type="hidden" name="kind" id="f_kind" value="parent">'
+          : choose('kind', tr('Relationship'), choices, relation)) +
           choose(
             'which',
-            'Person',
-            [['new', 'New person'], ...(existing.length ? [['existing', 'Existing person']] : [])],
+            tr('Person'),
+            [['new', tr('New person')], ...(existing.length ? [['existing', tr('Existing person')]] : [])],
             'new',
           ),
       ) +
       '<div id="families"></div><div id="existing" hidden>' +
       choose(
         'person',
-        'Choose a person',
-        existing.map((p) => [p.id, [label(p), lifespan(p), p.id].filter(Boolean).join(' · ')]),
+        tr('Choose a person'),
+        [
+          ['', tr('Select a person…')],
+          ...existing.map((p) => [p.id, [label(p), lifespan(p), p.id].filter(Boolean).join(' · ')]),
+        ],
         '',
       ) +
       '</div>'
     : '';
   modal(
-    edit ? 'Edit person' : relative ? 'Add relative' : 'Add person',
+    edit ? tr('Edit person') : relative ? quick || tr('Add relative') : tr('Add person'),
     rel +
       '<div id="personalFields">' +
       fieldsPerson(p) +
       '</div>' +
       (!edit && !relative && state.D.people.length
-        ? notice('This creates a separate person. Use Add relative on a profile to connect people.')
+        ? notice(tr('This creates a separate person. Use Add relative on a profile to connect people.'))
         : ''),
-    edit ? 'Apply changes' : relative ? 'Add relative' : 'Add person',
+    edit ? tr('Apply changes') : relative ? quick || tr('Add relative') : tr('Add person'),
     (f) => {
       const linked = relative && f.which === 'existing';
+      if (linked && !f.person) throw Error('Select the existing person to link.');
+      if (role) f.sex = role === 'father' ? 'M' : 'F';
       if (!linked && !f.given.trim() && !f.surname.trim() && (!p || given(p) || surname(p)))
         throw Error('Enter a given name or family name.');
       transact(
         () => {
-          const item = linked ? editable(f.person) : edit ? editable(state.selected) : newRecord('INDI', 'I');
+          const item = linked ? editable(f.person) : edit ? editable(anchor) : newRecord('INDI', 'I');
           if (!linked) updatePerson(item, f);
-          if (relative) linkRelative(item, f.kind, f.family);
+          if (relative) linkRelative(item, f.kind, f.family, anchor, role);
           if (!state.tree.home) state.tree.home = item.id;
           if (!edit) {
-            state.focus = relative ? state.selected : item.id;
+            state.focus = relative ? anchor : item.id;
             state.selected = item.id;
             state.view = 'tree';
             state.query = '';
-            state.mode = 'family';
-            state.openPanel = true;
+            if (!relative) state.mode = 'family';
+            state.openPanel = innerWidth >= 740;
             state.pane = 'Facts';
           }
         },
-        edit ? 'Changes applied' : linked ? 'Relative linked' : 'Person added',
-        !edit,
+        edit ? tr('Changes applied') : linked ? tr('Relative linked') : tr('Person added'),
+        !edit || v(p, 'SEX') !== f.sex,
       );
     },
   );
   $('died').onchange = () => ($('deathFields').hidden = !$('died').checked);
   if (relative) {
+    if (role) {
+      const control = $('f_sex');
+      control.value = role === 'father' ? 'M' : 'F';
+      control.disabled = true;
+    }
+    const showShared = () => {
+      const family = $('f_family').value;
+      const siblings = family ? fam(family).kids.filter((id) => id !== anchor) : [];
+      $('sharedParent').textContent =
+        $('f_kind').value === 'parent' && siblings.length
+          ? tr('This parent will also be linked to ') + siblings.map((id) => label(rec(id))).join(', ') + '.'
+          : '';
+    };
+    const updateFamily = () => {
+      $('families').innerHTML =
+        choose('family', tr('Family'), familyChoices($('f_kind').value, anchor), '__') +
+        '<p class="note sharedParent" id="sharedParent"></p>';
+      $('f_family').onchange = showShared;
+      showShared();
+    };
     const update = () => {
-      $('families').innerHTML = choose('family', 'Family', familyChoices($('f_kind').value), '__');
       const useOld = $('f_which').value === 'existing';
       $('existing').hidden = !useOld;
       $('personalFields').hidden = useOld;
     };
-    $('f_kind').onchange = update;
+    $('f_kind').onchange = updateFamily;
+    updateFamily();
     $('f_which').onchange = update;
     update();
+    if (role) $('f_given').focus({ preventScroll: true });
   }
 }
 
@@ -356,19 +437,23 @@ export function familyForm(id: string) {
         '<span><b>' +
         esc(label(rec(i))) +
         '</b><small>' +
-        (group.kids.includes(i) ? 'Child' : 'Parent / partner') +
+        (group.kids.includes(i) ? tr('Child') : tr('Parent / partner')) +
         '</small></span><button type="button" class="dangerText unlink" data-member="' +
         esc(i) +
-        '">Unlink</button></div>',
+        '">' +
+        tr('Unlink') +
+        '</button></div>',
     )
     .join('');
   modal(
-    'Family ' + id,
+    tr('Family ') + id,
     list +
       '<hr>' +
-      grid(field('date', 'Marriage date', v(m, 'DATE')) + field('place', 'Marriage place', v(m, 'PLAC'))) +
-      memo('note', 'Marriage notes', lines(get(m, 'NOTE'))),
-    'Apply changes',
+      grid(
+        field('date', tr('Marriage date'), v(m, 'DATE')) + field('place', tr('Marriage place'), v(m, 'PLAC')),
+      ) +
+      memo('note', tr('Marriage notes'), lines(get(m, 'NOTE'))),
+    tr('Apply changes'),
     (f) =>
       transact(
         () => {
@@ -380,7 +465,7 @@ export function familyForm(id: string) {
             put(x, 'NOTE', f.note);
           }
         },
-        'Family updated',
+        tr('Family updated'),
         false,
       ),
   );
@@ -388,21 +473,21 @@ export function familyForm(id: string) {
     b.onclick = () => {
       const i = b.dataset.member!;
       modal(
-        'Unlink person',
+        tr('Unlink person'),
         notice(
-          'Remove ' +
+          tr('Remove ') +
             label(rec(i)) +
-            ' from family ' +
+            tr(' from family ') +
             id +
-            '? Their individual profile will stay in the tree.' +
-            (members.length === 2 ? ' The family record and its events will also be removed.' : ''),
+            tr('? Their individual profile will stay in the tree.') +
+            (members.length === 2 ? tr(' The family record and its events will also be removed.') : ''),
         ),
-        'Unlink',
+        tr('Unlink'),
         () =>
           transact(() => {
             removeLink(editable(id), i);
             state.focus = state.selected;
-          }, 'Family link removed'),
+          }, tr('Family link removed')),
       );
     };
   }
@@ -410,13 +495,15 @@ export function familyForm(id: string) {
 export function deletePerson() {
   const p = rec(state.selected);
   modal(
-    'Delete person',
+    tr('Delete person'),
     notice(
-      'Remove ' +
+      tr('Remove ') +
         label(p) +
-        ', their attachments and family links from this copy? Family records with fewer than two members after removal will also be removed. The original file stays unchanged.',
+        tr(
+          ', their attachments and family links from this copy? Family records with fewer than two members after removal will also be removed. The original file stays unchanged.',
+        ),
     ),
-    'Delete person',
+    tr('Delete person'),
     () => {
       transact(() => {
         for (const id of unique([
@@ -433,7 +520,7 @@ export function deletePerson() {
         state.selected = state.focus = state.tree.home || state.D.people.find((x) => x.id !== p.id)?.id || '';
         state.openPanel = !!state.selected;
         state.pane = 'Facts';
-      }, 'Person removed');
+      }, tr('Person removed'));
     },
   );
 }
@@ -444,9 +531,11 @@ export function photoModal(k: string) {
     v(o, 'TITL') || label(p),
     '<img class="fullPhoto" src="' +
       imageURL(k) +
-      '" alt="Family photograph">' +
-      notice('Original image · ' + Math.round(state.db.binaries[k].bytes.length / 1024) + ' KB'),
-    'Save image',
+      '" alt="' +
+      tr('Family photograph') +
+      '">' +
+      notice(tr('Original image · ') + Math.round(state.db.binaries[k].bytes.length / 1024) + tr(' KB')),
+    tr('Save image'),
     () => {
       const ext = state.db.binaries[k].type.split('/')[1];
       download(photoBlob(state.db.binaries[k]), fileName(label(p)) + '.' + ext);
@@ -455,12 +544,16 @@ export function photoModal(k: string) {
     'lightbox',
   );
 }
-export function addPhoto() {
+export function addPhoto(anchor = state.selected) {
   modal(
-    'Add a portrait',
-    '<label>Choose an image<input id="upload" type="file" accept="image/jpeg,image/png,image/webp" required></label>' +
-      notice('The .familytree file and standalone HTML will include the photo. GEDCOM stores its file name.'),
-    'Add portrait',
+    tr('Add a portrait'),
+    '<label>' +
+      tr('Choose an image') +
+      '<input id="upload" type="file" accept="image/jpeg,image/png,image/webp" required></label>' +
+      notice(
+        tr('The .familytree file and standalone HTML will include the photo. GEDCOM stores its file name.'),
+      ),
+    tr('Add portrait'),
     async () => {
       const file = $('upload').files?.[0];
       if (!file || !['image/jpeg', 'image/webp', 'image/png'].includes(file.type))
@@ -471,7 +564,7 @@ export function addPhoto() {
       if (!$('dialog').open || !document.getElementById('upload') || $('upload').files?.[0] !== file) return;
       transact(
         () => {
-          const p = editable(state.selected),
+          const p = editable(anchor),
             o = node('OBJE'),
             fileRef = k + '-' + fileName(file.name);
           state.db.binaries = { ...state.db.binaries, [k]: data };
@@ -486,7 +579,7 @@ export function addPhoto() {
           }
           p.c.push(o);
         },
-        'Portrait added',
+        tr('Portrait added'),
         false,
       );
     },

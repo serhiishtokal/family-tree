@@ -164,12 +164,12 @@ export function linkParent(
       next = withFamily(next, { ...couple, children: [...couple.children, { id: childId, relation }] });
       return { tree: cleanupFamilies(next), familyId: couple.id };
     }
-    return { tree: withFamily(tree, { ...single, partners: [...single.partners, parentId] }), familyId: single.id };
+    return { tree: addPartnerToFamily(tree, single.id, parentId), familyId: single.id };
   }
 
   const noParents = own.find((f) => f.partners.length === 0);
   if (noParents) {
-    return { tree: withFamily(tree, { ...noParents, partners: [parentId] }), familyId: noParents.id };
+    return { tree: addPartnerToFamily(tree, noParents.id, parentId), familyId: noParents.id };
   }
 
   const family: Family = {
@@ -227,7 +227,7 @@ export function linkChild(
   const ids = parentIdsByRelation(tree, childId, relation);
   family.partners.forEach((p) => ids.add(p));
   if (ids.size > 2) throw new OpError('tooManyParents');
-  for (const p of family.partners) if (isAncestor(tree, childId, p)) throw new OpError('cycle');
+  for (const p of family.partners) assertCanBeParent(tree, p, childId);
 
   // Если ребёнок был в семье только с одним из этих родителей — убираем его оттуда
   let next = tree;
@@ -254,6 +254,8 @@ export function addPartnerToFamily(tree: TreeData, familyId: FamilyId, personId:
   for (const c of f.children) {
     if (c.id === personId) throw new OpError('self');
     if (isAncestor(tree, c.id, personId)) throw new OpError('cycle');
+    const parents = parentIdsByRelation(tree, c.id, c.relation);
+    if (!parents.has(personId) && parents.size >= 2) throw new OpError('tooManyParents');
   }
 
   const other = f.partners[0];

@@ -10,7 +10,7 @@ import type { Person, PersonNames } from '../model/types';
 export function useDateLocale(): DateLocale {
   const { i18n } = useTranslation();
   const lang = i18n.resolvedLanguage;
-  return lang === 'ru' || lang === 'uz' ? lang : 'en';
+  return lang === 'uk' || lang === 'ru' || lang === 'uz' ? lang : 'en';
 }
 
 export function formatDateTime(iso: string | undefined, lang: string): string {

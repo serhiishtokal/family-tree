@@ -217,6 +217,7 @@ export const uz: EnDictionary = {
     relUnknown: 'ko‘rsatilmagan',
   },
   picker: {
+    sharedParent: "Bu ota yoki ona oiladagi boshqa farzandlarga ham bog‘lanishi mumkin ({{names}}).",
     titleFather: 'Ota qo‘shish',
     titleMother: 'Ona qo‘shish',
     titleParent: 'Ota yoki ona qo‘shish',

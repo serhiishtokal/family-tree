@@ -17,7 +17,7 @@ export { bloodTermUz } from './kinshipUz';
 // Английский: father, great-grandmother, first cousin once removed, brother-in-law…
 // Узбекский — в kinshipUz.ts (aka/uka, amaki/tog‘a, qaynota, quda…).
 
-export type KinLang = 'ru' | 'en' | 'uz';
+export type KinLang = 'ru' | 'en' | 'uk' | 'uz';
 
 export interface KinshipName {
   /** Готовый термин или описание */
@@ -83,6 +83,31 @@ export function bloodTermRu(a: number, b: number, g: Sex, half = false, halfVia:
     pra(d - 2) + (g === 'F' ? 'внучатая' : 'внучатый'),
     pick(g, 'племянник', 'племянница', 'племянник/племянница'),
   );
+}
+
+export function bloodTermUk(a: number, b: number, g: Sex, half = false): string {
+  if (!a && !b) return 'та сама особа';
+  if (!b && a === 1) return pick(g, 'батько', 'мати', 'хтось із батьків');
+  if (!a && b === 1) return pick(g, 'син', 'донька', 'дитина');
+  if (!a || !b) {
+    if (a + b > 7) return (a ? 'предок' : 'нащадок') + ' у ' + (a + b) + '-му поколінні';
+    if (a === 2) return pick(g, 'дідусь', 'бабуся');
+    if (b === 2) return pick(g, 'онук', 'онука');
+    return pra(a + b - 2) + (a ? pick(g, 'дід', 'баба') : pick(g, 'внук', 'внучка'));
+  }
+  const degree = Math.min(a, b);
+  const stem = ['', '', 'двоюрідн', 'троюрідн', 'чотириюрідн', 'п’ятиюрідн'][degree] ?? degree + '-юрідн';
+  const adj = (base: string) => base ? base + (g === 'F' ? 'а' : 'ий') + ' ' : '';
+  if (a === b) return adj(half && a === 1 ? 'неповнорідн' : stem) + pick(g, 'брат', 'сестра');
+  if (a === b + 1) return adj(stem) + pick(g, 'дядько', 'тітка');
+  if (b === a + 1) return adj(stem) + pick(g, 'племінник', 'племінниця');
+  return 'спільний предок (' + a + ' пок. угору, ' + b + ' пок. униз)';
+}
+
+function spouseUk(status: UnionStatus, g: Sex): string {
+  if (status === 'divorced') return pick(g, 'колишній чоловік', 'колишня дружина');
+  if (status === 'partners') return pick(g, 'партнер', 'партнерка');
+  return pick(g, 'чоловік', 'дружина');
 }
 
 function spouseRu(status: UnionStatus, g: Sex): string {
@@ -169,6 +194,10 @@ function spouseEn(status: UnionStatus, g: Sex): string {
 /** Подпись одного шага цепочки: кем следующий человек приходится предыдущему */
 export function stepLabel(tree: TreeData, step: Step, lang: KinLang): string {
   const g = tree.people[step.to]?.sex ?? 'U';
+  if (lang === 'uk') {
+    if (step.kind === 'spouse') return spouseUk(step.status ?? 'unknown', g);
+    return step.kind === 'up' ? bloodTermUk(1, 0, g) : bloodTermUk(0, 1, g);
+  }
   if (lang === 'uz') return stepLabelUz(step.kind, step.status, g);
   if (step.kind === 'spouse') return lang === 'ru' ? spouseRu(step.status ?? 'unknown', g) : spouseEn(step.status ?? 'unknown', g);
   const [a, b] = step.kind === 'up' ? [1, 0] : [0, 1];
@@ -188,6 +217,7 @@ export function nameKinship(tree: TreeData, k: Kinship, lang: KinLang): KinshipN
   const blood = (s: BloodSegment) => {
     const g = sex(s.end);
     const halfVia = s.top ? sex(s.top) : 'U';
+    if (lang === 'uk') return bloodTermUk(s.up, s.down, g, s.half);
     return lang === 'ru' ? bloodTermRu(s.up, s.down, g, s.half, halfVia) : bloodTermEn(s.up, s.down, g, s.half);
   };
 
@@ -197,12 +227,17 @@ export function nameKinship(tree: TreeData, k: Kinship, lang: KinLang): KinshipN
     let term = blood(s);
     if (s.adopted) {
       const direct = (s.up === 1 && s.down === 0) || (s.up === 0 && s.down === 1);
-      if (lang === 'ru') term = direct ? join(gB === 'F' ? 'приёмная' : 'приёмный', term) : `${term} (по усыновлению)`;
+      if (lang === 'uk') term += ' (усиновлення або опіка)';
+      else if (lang === 'ru') term = direct ? join(gB === 'F' ? 'приёмная' : 'приёмный', term) : `${term} (по усыновлению)`;
       else term = direct ? `${s.up === 1 ? 'adoptive' : 'adopted'} ${term}` : `${term} (by adoption)`;
     }
     return { term, exact: true };
   }
 
+  if (lang === 'uk') {
+    const term = k.steps.map((step) => stepLabel(tree, step, lang)).join(' → ');
+    return { term, exact: k.steps.length === 1 };
+  }
   const exact = lang === 'ru' ? exactAffinityRu(k, sex) : exactAffinityEn(k, sex);
   if (exact) return { term: exact, exact: true };
 

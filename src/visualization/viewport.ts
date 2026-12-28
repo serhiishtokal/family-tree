@@ -1,3 +1,5 @@
+import { tr, peopleCount } from '../core/language';
+import { availableParents, roleTitle } from '../core/parents';
 import type { Diagram } from './layout';
 import type { GedNode } from '../core/gedcom';
 import { label, lifespan } from '../core/gedcom';
@@ -5,29 +7,69 @@ import { state, rec } from '../core/session';
 import { esc, $ } from '../ui/dom';
 import { CW, CH, layout } from './layout';
 import { profileImage } from '../media/photos';
-import { ico, notice, btn } from '../ui/controls';
-export function selectedCard(p: GedNode) {
+import { ico, notice, btn, pop } from '../ui/controls';
+function selectedCard(p: GedNode) {
   const name = label(p),
     dates = lifespan(p),
     q = graph!.pos.get(p.id)!;
+  const roles = availableParents(state.D, p.id);
+  const parents = roles
+    .map((role) =>
+      btn(role, tr(roleTitle[role]), 'plus', 'parentSlot ' + role, p.id, tr(roleTitle[role]) + ' · ' + name),
+    )
+    .join('');
+  const top = q.y - CH / 2 <= graph!.bounds.t + 40;
+  const controls = parents
+    ? '<div class="parentSlots ' +
+      (roles.length === 2 ? 'pair ' : 'single ') +
+      (top ? 'high' : '') +
+      '">' +
+      parents +
+      '</div>'
+    : '';
   return (
-    '<button class="card' +
+    '<div class="card' +
     (p.id === state.selected ? ' selected' : '') +
-    '" data-act="select" data-id="' +
+    '" data-id="' +
     esc(p.id) +
     '" style="left:' +
     (q.x - CW / 2) +
     'px;top:' +
     (q.y - CH / 2) +
-    'px" title="' +
-    esc(name + ' · ' + p.id + ' · Double-click to focus') +
+    'px">' +
+    '<button class="personHit" type="button" data-act="select" data-id="' +
+    esc(p.id) +
+    '" title="' +
+    esc(name + ' · ' + p.id + tr(' · Double-click to focus')) +
     '">' +
     profileImage(p) +
     '<span class="cardText"><b>' +
     esc(name) +
     '</b><small>' +
     esc(dates || p.id) +
-    '</small></span></button>'
+    '</small></span></button>' +
+    btn('cardEdit', '', 'edit', 'cardAction cardEdit', p.id, tr('Edit ') + name) +
+    btn('cardPhoto', '', 'camera', 'cardAction cardPhoto', p.id, tr('Add a portrait for ') + name) +
+    btn('cardAdd', '', 'plus', 'cardAction cardAdd', p.id, tr('Add a relative to ') + name) +
+    controls +
+    '</div>'
+  );
+}
+export function relativesMenu(anchor: HTMLElement, id: string) {
+  const name = label(rec(id));
+  const roles = availableParents(state.D, id);
+  pop(
+    anchor,
+    '<h3>' +
+      esc(name) +
+      '</h3>' +
+      roles.map((role) => btn(role, tr(roleTitle[role]), 'plus', '', id)).join('') +
+      btn('partner', tr('Add partner'), 'plus', '', id) +
+      btn('child', tr('Add child'), 'plus', '', id) +
+      btn('sibling', tr('Add sibling'), 'plus', '', id) +
+      '<hr>' +
+      btn('cardEdit', tr('Edit person'), 'edit', '', id) +
+      btn('cardPhoto', tr('Add a portrait'), 'camera', '', id),
   );
 }
 let graph: Diagram | null = null,
@@ -36,6 +78,7 @@ let graph: Diagram | null = null,
   ty = 0;
 export function transform() {
   $('paper').style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + z + ')';
+  $('paper').classList.toggle('distant', z < 0.39);
   requestPaint();
   const percent = document.getElementById('percent');
   if (percent) percent.textContent = (z < 0.01 ? '<1' : Math.round(100 * z)) + '%';
@@ -43,7 +86,8 @@ export function transform() {
 export const dims = () => ({ w: $('canvas').clientWidth, h: $('canvas').clientHeight });
 export function fit() {
   if (!graph) return;
-  const { l, r, b, t } = graph.bounds,
+  const { l, r, b } = graph.bounds,
+    t = graph.bounds.t - 108,
     { w, h } = dims();
   z = Math.max(0.00001, Math.min(1.13, (w - 54) / (r - l), (h - 151) / (b - t)));
   tx = w / 2 - ((l + r) * z) / 2;
@@ -79,13 +123,15 @@ export function draw(reframe = true) {
     $('viewTools').innerHTML =
       '<div class="start">' +
       ico('leaf', 44) +
-      '<h2>Start your tree</h2>' +
-      notice('Add the first person, then connect their relatives.') +
-      btn('add', 'Add first person', 'plus', 'primary') +
+      '<h2>' +
+      tr('Start your tree') +
+      '</h2>' +
+      notice(tr('Add the first person, then connect their relatives.')) +
+      btn('add', tr('Add first person'), 'plus', 'primary') +
       '</div>';
     return;
   }
-  const cacheKey = JSON.stringify([state.revision, state.focus, state.mode]);
+  const cacheKey = JSON.stringify([state.revision, state.focus, state.mode, document.documentElement.lang]);
   if (!graph || cacheKey !== lastLayout) {
     graph = layout(state.D, state.focus, state.mode === 'all');
     const { l, r, t, b } = graph.bounds;
@@ -110,22 +156,22 @@ export function draw(reframe = true) {
 
   $('viewTools').innerHTML =
     '<div class="switcher float">' +
-    btn('mode', 'Family', '', state.mode === 'family' ? 'chosen' : '', 'family') +
-    btn('mode', 'Entire tree', '', state.mode === 'all' ? 'chosen' : '', 'all') +
+    btn('mode', tr('Family'), '', state.mode === 'family' ? 'chosen' : '', 'family') +
+    btn('mode', tr('Entire tree'), '', state.mode === 'all' ? 'chosen' : '', 'all') +
     '</div>' +
-    btn('add', 'Add person', 'plus', 'float addPerson');
+    btn('add', tr('Add person'), 'plus', 'float addPerson');
   $('mapTools').innerHTML =
     '<div class="float compact">' +
-    btn('home', '', 'home', '', '', 'Return to the home person') +
-    btn('fit', '', 'expand', '', '', 'Fit everyone in view') +
+    btn('home', '', 'home', '', '', tr('Return to the home person')) +
+    btn('fit', '', 'expand', '', '', tr('Fit everyone in view')) +
     '</div><div class="counter">' +
-    graph.pos.size +
-    ' of ' +
-    state.D.people.length +
-    ' people</div><div class="float compact">' +
-    btn('zoomOut', '', 'minus', '', '', 'Zoom out') +
-    '<button id="percent" data-act="resetZoom" title="Reset zoom">100%</button>' +
-    btn('zoomIn', '', 'plus', '', '', 'Zoom in') +
+    peopleCount(graph.pos.size, state.D.people.length) +
+    '</div><div class="float compact">' +
+    btn('zoomOut', '', 'minus', '', '', tr('Zoom out')) +
+    '<button id="percent" data-act="resetZoom" title="' +
+    tr('Reset zoom') +
+    '">100%</button>' +
+    btn('zoomIn', '', 'plus', '', '', tr('Zoom in')) +
     '</div>';
   if (reframe) {
     fit();
@@ -262,7 +308,14 @@ export function bindMap(gotoPerson: (id: string) => void, pick: (id: string) => 
   }
   window.addEventListener('pointerup', endPointer);
   window.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('contextmenu', (e) => {
+    const card = (e.target as Element).closest<HTMLElement>('.card');
+    if (!card) return;
+    e.preventDefault();
+    relativesMenu(card, card.dataset.id!);
+  });
   canvas.addEventListener('dblclick', (e) => {
+    if (!(e.target as Element).closest('.personHit')) return;
     const el = (e.target as Element).closest<HTMLElement>('.card');
     if (el && !moved) gotoPerson(el.dataset.id!);
   });

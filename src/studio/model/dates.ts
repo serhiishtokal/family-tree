@@ -10,21 +10,21 @@ import type { DatePart, FuzzyDate } from './types';
 //   1900 va 1905 oralig‘ida → между; месяцы: yanvar, fevral, mart…
 // Нераспознанный текст сохраняется в FuzzyDate.text, чтобы не потерять данные.
 
-export type DateLocale = 'ru' | 'en' | 'uz';
+export type DateLocale = 'ru' | 'en' | 'uk' | 'uz';
 
 const MONTH_STEMS: [RegExp, number][] = [
-  [/^(янв|jan|yan)/, 1],
-  [/^(фев|feb|fev)/, 2],
-  [/^(мар|mar)/, 3],
-  [/^(апр|apr)/, 4],
-  [/^(ма[йя]|may)/, 5],
-  [/^(июн|jun|iyun)/, 6],
-  [/^(июл|jul|iyul)/, 7],
-  [/^(авг|aug|avg)/, 8],
-  [/^(сен|sep|sen)/, 9],
-  [/^(окт|oct|okt)/, 10],
-  [/^(ноя|nov|noy)/, 11],
-  [/^(дек|dec|dek)/, 12],
+  [/^(янв|jan|yan|січ)/, 1],
+  [/^(фев|feb|fev|лют)/, 2],
+  [/^(мар|mar|бер)/, 3],
+  [/^(апр|apr|кві)/, 4],
+  [/^(ма[йя]|may|тра)/, 5],
+  [/^(июн|jun|iyun|чер)/, 6],
+  [/^(июл|jul|iyul|лип)/, 7],
+  [/^(авг|aug|avg|сер)/, 8],
+  [/^(сен|sep|sen|вер)/, 9],
+  [/^(окт|oct|okt|жов)/, 10],
+  [/^(ноя|nov|noy|лис)/, 11],
+  [/^(дек|dec|dek|гру)/, 12],
 ];
 
 const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -67,9 +67,9 @@ export function parseDatePart(input: string): DatePart | undefined {
 
 const PREFIXES: [RegExp, NonNullable<FuzzyDate['q']>][] = [
   // Длинные слова раньше коротких: иначе «aft» откусит начало «after»
-  [/^(около|примерно|прим\.?|ок\.?|~|about|abt\.?|circa|cal\.?|ca?\.|est\.?|taxminan|taxm\.?)\s*/i, 'about'],
+  [/^(близько|приблизно|бл\.?|около|примерно|прим\.?|ок\.?|~|about|abt\.?|circa|cal\.?|ca?\.|est\.?|taxminan|taxm\.?)\s*/i, 'about'],
   [/^(ранее|до|before|bef\.?|<)\s*/i, 'before'],
-  [/^(позднее|после|after|aft\.?|>)\s*/i, 'after'],
+  [/^(після|позднее|после|after|aft\.?|>)\s*/i, 'after'],
 ];
 
 /** Узбекский апостроф в «o‘», «g‘» пишут по-разному: ‘ ' ʻ ` ’ */
@@ -103,7 +103,7 @@ export function parseFuzzyDate(input: string): FuzzyDate | undefined {
 
   // «между X и Y», «bet X and Y», «X–Y» (только годы через тире, чтобы не спутать с ISO)
   const between =
-    raw.match(/^(?:между|bet\.?|between)\s+(.+?)\s+(?:и|and|-|–)\s+(.+)$/i) ??
+    raw.match(/^(?:між|между|bet\.?|between)\s+(.+?)\s+(?:і|та|и|and|-|–)\s+(.+)$/i) ??
     raw.match(/^(\d{3,4})\s*[–—-]\s*(\d{3,4})$/);
   if (between) {
     const a = parseDatePart(between[1]!);
@@ -128,7 +128,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 export function formatDatePart(p: DatePart, locale: DateLocale): string {
   // По-русски и по-узбекски — числами: 12.03.1950
-  if (locale === 'ru' || locale === 'uz') {
+  if (locale !== 'en') {
     if (p.d !== undefined && p.m !== undefined) return `${pad(p.d)}.${pad(p.m)}.${p.y}`;
     if (p.m !== undefined) return `${pad(p.m)}.${p.y}`;
     return String(p.y);
@@ -139,7 +139,8 @@ export function formatDatePart(p: DatePart, locale: DateLocale): string {
   return String(p.y);
 }
 
-const WORDS: Record<'ru' | 'en', Record<'about' | 'before' | 'after' | 'between' | 'and', string>> = {
+const WORDS: Record<'ru' | 'uk' | 'en', Record<'about' | 'before' | 'after' | 'between' | 'and', string>> = {
+  uk: { about: 'близько', before: 'до', after: 'після', between: 'між', and: 'і' },
   ru: { about: 'ок.', before: 'до', after: 'после', between: 'между', and: 'и' },
   en: { about: 'abt', before: 'before', after: 'after', between: 'between', and: 'and' },
 };

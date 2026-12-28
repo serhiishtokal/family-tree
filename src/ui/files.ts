@@ -1,3 +1,4 @@
+import { tr } from '../core/language';
 import { seal, unlock, useKey } from './password';
 import type { Photo, Library, Bytes } from '../core/library';
 import type { GedNode } from '../core/gedcom';
@@ -37,7 +38,7 @@ export function startFiles() {
     if ($('dialog').open) return;
     const files = e.dataTransfer.files;
     if (files.length === 1 && archiveSuffix.test(files[0].name)) loadArchive(files[0]);
-    else notify('Drop one .familytree file here. Attach other files from a person’s Records tab.');
+    else notify(tr('Drop one .familytree file here. Attach other files from a person’s Records tab.'));
   });
   $('welcomeLogo').innerHTML = ico('leaf', 32);
   $('welcome').hidden = false;
@@ -106,8 +107,8 @@ export function stillOpen(form: HTMLElement) {
 export async function exportArchive(standalone = false) {
   if (!state.tree.key || $('dialog').open) return;
   const form = busy(
-    standalone ? 'Preparing standalone HTML' : 'Preparing family archive',
-    'Packaging all trees, photos and attachments…',
+    standalone ? tr('Preparing standalone HTML') : tr('Preparing family archive'),
+    tr('Packaging all trees, photos and attachments…'),
   );
   try {
     const bytes = await seal(await archiveJob({ action: 'write', input: archivePayload() }, form));
@@ -122,7 +123,7 @@ export async function exportArchive(standalone = false) {
     closeModal();
     state.dirty = false;
     header();
-    notify('Download requested. Check that ' + name + ' was saved.');
+    notify(tr('Download requested. Check that ') + name + tr(' was saved.'));
   } catch (err) {
     if (stillOpen(form)) showError(messageOf(err));
   }
@@ -167,12 +168,12 @@ export function installArchive(next: Library, baseName: string) {
   render();
 }
 export async function loadArchive(file: File | null) {
-  const form = busy('Opening family archive', 'Checking tree records, photos and attachments…');
+  const form = busy(tr('Opening family archive'), tr('Checking tree records, photos and attachments…'));
   try {
     const input = file ? await file.arrayBuffer() : bytesFromBase64(embedded).buffer;
     if (!stillOpen(form)) return;
     await unlock(input, async (input, key) => {
-      const form = busy('Opening family archive', 'Checking tree records and files…');
+      const form = busy(tr('Opening family archive'), tr('Checking tree records and files…'));
       try {
         const archive = await archiveJob({ action: 'read', input }, form);
         const info = await inspectArchive(archive);
@@ -181,7 +182,7 @@ export async function loadArchive(file: File | null) {
           installArchive(archive, file?.name || '');
           useKey(key);
           header();
-          if (info.missing) notify('Opened with ' + info.missing + ' unresolved family references.');
+          if (info.missing) notify(tr('Opened with ') + info.missing + tr(' unresolved family references.'));
         };
         if (!state.tree.key) {
           open();
@@ -190,28 +191,30 @@ export async function loadArchive(file: File | null) {
         const summary =
           '<div class="archiveSummary">' +
           [
-            [info.people, 'People'],
-            [info.photos, 'Photos'],
-            [info.files, 'Files'],
+            [info.people, tr('People')],
+            [info.photos, tr('Photos')],
+            [info.files, tr('Files')],
           ]
             .map(([n, s]) => '<div><b>' + n + '</b><small>' + s + '</small></div>')
             .join('') +
           '</div>';
         modal(
-          'Open another archive?',
+          tr('Open another archive?'),
           '<b class="archiveName">' +
             esc(file?.name) +
             '</b>' +
             summary +
             notice(
-              'This will replace the open trees in this tab with ' +
+              tr('This will replace the open trees in this tab with ') +
                 count(archive.trees.length, 'tree', 'trees') +
-                ' from the archive. Files on disk stay unchanged.',
+                tr(' from the archive. Files on disk stay unchanged.'),
             ) +
             (state.dirty
-              ? '<p class="archiveWarning">You have unsaved changes. Cancel and export an archive first to keep them.</p>'
+              ? '<p class="archiveWarning">' +
+                tr('You have unsaved changes. Cancel and export an archive first to keep them.') +
+                '</p>'
               : ''),
-          state.dirty ? 'Discard changes and open' : 'Open archive',
+          state.dirty ? tr('Discard changes and open') : tr('Open archive'),
           open,
         );
       } catch (e) {
@@ -230,17 +233,21 @@ export function exportGED() {
     new Blob([state.tree.ged], { type: 'text/plain;charset=utf-8' }),
     fileName(state.tree.name) + '.ged',
   );
-  notify('GEDCOM includes photo references. Choose Export archive to keep the images too.');
+  notify(tr('GEDCOM includes photo references. Choose Export archive to keep the images too.'));
 }
 export function importFile() {
   modal(
-    'Import GEDCOM',
-    '<label>GEDCOM file<input type="file" id="gedFile" accept=".ged,.gedcom,text/plain" required></label>' +
-      field('name', 'Tree name', '', 'Name for this copy', 'required maxlength="100"') +
+    tr('Import GEDCOM'),
+    '<label>' +
+      tr('GEDCOM file') +
+      '<input type="file" id="gedFile" accept=".ged,.gedcom,text/plain" required></label>' +
+      field('name', tr('Tree name'), '', tr('Name for this copy'), 'required maxlength="100"') +
       notice(
-        'Imports a UTF-8 GEDCOM as a separate tree. Current trees stay intact. Photos already embedded here are reused when their file links match. No links are fetched.',
+        tr(
+          'Imports a UTF-8 GEDCOM as a separate tree. Current trees stay intact. Photos already embedded here are reused when their file links match. No links are fetched.',
+        ),
       ),
-    'Import tree',
+    tr('Import tree'),
     async (f) => {
       const file = $('gedFile').files?.[0];
       if (!file || !f.name.trim()) throw Error('Choose a file and enter a tree name.');
@@ -263,13 +270,55 @@ export function importFile() {
 }
 export function help() {
   modal(
-    'Using your family archive',
-    '<div class="guide"><h3>Explore</h3><p>Drag the canvas to move. Scroll or pinch to zoom. Select a person for their details, then choose Focus or double-click to see their family. Use the home button to return. In Entire tree, the fit button shows every branch.</p>' +
-      '<h3>Find and edit</h3><p>Press / to search names, places, years or IDs. In People, filter for unlinked profiles. Use Add relative for new or existing people. Open Family and choose Manage to change a marriage or remove a link. Use the arrow in the top bar to undo an edit.</p>' +
-      '<h3>Save your changes</h3><p>Choose Export archive (Ctrl + S) to download all trees, photos and attachments in one .familytree file. Check that the download finished. Next time, choose Open archive and select your latest copy. Edits stay in this tab until you export a copy.</p>' +
-      '<h3>Open an archive</h3><p>File → Open archive loads a .familytree file or an older .family.zip backup in place of the current archive. It leaves files on disk unchanged. File → Save standalone HTML puts the app and all your data together in a single file you can open directly.</p>' +
-      '<h3>Attach files</h3><p>Choose a person and open Records → Attach files. Add documents, images or an entire ZIP. Download them individually using the arrow beside each file. The app keeps attached ZIPs intact.</p>' +
-      '<h3>Exchange genealogy files</h3><p>File → Export this tree downloads the current tree in GEDCOM format with photo references. Import GEDCOM adds another tree from a UTF-8 file. Switch trees or create one using the name at the top left.</p>' +
-      '<h3>Privacy</h3><p>This file works offline. Everyone who has a copy can read the stored records, contact details, photos and attachments. Use File → Archive password for protected exports. Studio saves single-tree files separately.</p></div>',
+    tr('Using your family archive'),
+    '<div class="guide"><h3>' +
+      tr('Explore') +
+      '</h3><p>' +
+      tr(
+        'Drag the canvas to move. Scroll or pinch to zoom. Select a person for their details, then choose Focus or double-click to see their family. Use the home button to return. In Entire tree, the fit button shows every branch.',
+      ) +
+      '</p>' +
+      '<h3>' +
+      tr('Find and edit') +
+      '</h3><p>' +
+      tr(
+        'Press / to search names, places, years or IDs. In People, filter for unlinked profiles. Choose Add father or Add mother above a card, or use + for more relatives. Create a person or link an existing one. The pencil edits a profile and the camera adds a portrait. Open Family and choose Manage to change a marriage or remove a link. Use the arrow in the top bar to undo an edit.',
+      ) +
+      '</p>' +
+      '<h3>' +
+      tr('Save your changes') +
+      '</h3><p>' +
+      tr(
+        'Choose Export archive (Ctrl + S) to download all trees, photos and attachments in one .familytree file. Check that the download finished. Next time, choose Open archive and select your latest copy. Edits stay in this tab until you export a copy.',
+      ) +
+      '</p>' +
+      '<h3>' +
+      tr('Open an archive') +
+      '</h3><p>' +
+      tr(
+        'File → Open archive loads a .familytree file or an older .family.zip backup in place of the current archive. It leaves files on disk unchanged. File → Save standalone HTML puts the app and all your data together in a single file you can open directly.',
+      ) +
+      '</p>' +
+      '<h3>' +
+      tr('Attach files') +
+      '</h3><p>' +
+      tr(
+        'Choose a person and open Records → Attach files. Add documents, images or an entire ZIP. Download them individually using the arrow beside each file. The app keeps attached ZIPs intact.',
+      ) +
+      '</p>' +
+      '<h3>' +
+      tr('Exchange genealogy files') +
+      '</h3><p>' +
+      tr(
+        'File → Export this tree downloads the current tree in GEDCOM format with photo references. Import GEDCOM adds another tree from a UTF-8 file. Switch trees or create one using the name at the top left.',
+      ) +
+      '</p>' +
+      '<h3>' +
+      tr('Privacy') +
+      '</h3><p>' +
+      tr(
+        'This file works offline. Everyone who has a copy can read the stored records, contact details, photos and attachments. Use File → Archive password for protected exports. Studio saves single-tree files separately.',
+      ) +
+      '</p></div>',
   );
 }

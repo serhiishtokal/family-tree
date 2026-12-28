@@ -42,6 +42,7 @@ export function paperSize(paper: PaperName, orientation: Orientation): [number, 
 
 // Буквы рядов: «А-1», «Б-3»… (без Ё, Й, Ъ, Ы, Ь — их легко спутать)
 const ROW_LETTERS: Record<DateLocale, string> = {
+  uk: 'АБВГҐДЕЖЗИІКЛМНОПРСТУФХЦЧШЮЯ',
   ru: 'АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЭЮЯ',
   en: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
   uz: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',

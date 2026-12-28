@@ -1,3 +1,4 @@
+import { tr } from '../core/language';
 import { all, initials, unref, v, type GedNode, type MaybeNode } from '../core/gedcom';
 import { state } from '../core/session';
 import type { Photo } from '../core/library';
@@ -97,7 +98,7 @@ async function render(img: HTMLImageElement) {
     if (img.isConnected) {
       img.onerror = () => {
         if (img.parentElement) {
-          img.parentElement.title = 'Photo preview unavailable. The original is preserved.';
+          img.parentElement.title = tr('Photo preview unavailable. The original is preserved.');
           img.parentElement.textContent = img.dataset.fallback || '?';
         }
       };

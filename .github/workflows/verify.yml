@@ -31,3 +31,26 @@ jobs:
           name: FamilyTree
           path: dist/FamilyTree.html
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check release version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "v$version"
+      # The verify job compared this tracked file with the tested build at the same commit.
+      - name: Publish the offline application
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" FamilyTree.html --verify-tag \
+            --title "Family Tree $GITHUB_REF_NAME" --notes-from-tag

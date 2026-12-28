@@ -1,3 +1,4 @@
+import { shortcutKey } from '../../core/language';
 import {
   BookOpenText,
   CalendarDays,
@@ -91,7 +92,7 @@ export function Workspace() {
         return;
       }
       if (!(e.ctrlKey || e.metaKey)) return;
-      const key = e.key.toLowerCase();
+      const key = shortcutKey(e);
       if (key === 's') {
         e.preventDefault();
         void (e.shiftKey ? saveAsNew() : saveNow());

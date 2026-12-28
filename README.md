@@ -2,7 +2,11 @@
 
 An offline family archive and genealogy editor in one HTML file. The application opens empty and runs locally in a modern browser. It includes a fictional family for trying the Studio tools.
 
-[Download the application](./FamilyTree.html) by choosing **Download raw file** on GitHub, then double-click the downloaded file. No account, server or installation is required.
+[Download FamilyTree.html](https://github.com/serhiishtokal/family-tree/releases/latest/download/FamilyTree.html) and double-click the downloaded file. No account, server or installation is required. [Release history](https://github.com/serhiishtokal/family-tree/releases) includes earlier versions.
+
+Choose **English** or **Українська** on the welcome screen or use the language selector in the top bar. Studio has the same choices under **Settings**. The app detects the browser language on first use and remembers your selection where browser storage is available. Switching languages leaves the original names, notes and records unchanged.
+
+**Українською** — [завантажте один HTML-файл](https://github.com/serhiishtokal/family-tree/releases/latest/download/FamilyTree.html), відкрийте його в браузері й виберіть «Українська». Створіть дерево або відкрийте файл з розширенням `.familytree`. Щоб зберегти зміни, натисніть «Експортувати архів».
 
 ## Your first tree
 
@@ -11,6 +15,12 @@ An offline family archive and genealogy editor in one HTML file. The application
 3. Choose **Studio** to explore the active tree, make a book or use the other tools below. On a small screen, use **File → Open Studio**.
 4. In Studio, choose **Archive → Apply to archive** to bring edits back. On mobile, use the back arrow. If a change would leave an attachment without its owner, the application adds the result as another tree and keeps the original.
 5. Choose **Export archive** in the archive editor and check the download. Reopen this latest file the next time you work.
+
+## Add relatives on the tree
+
+Choose **Add father** or **Add mother** above a card, then create a new person or choose **Existing person**. If siblings share a family, check the list of other children before saving. For half-siblings, check the selected family first. The **+** below a card or right-click menu also offers partner, child and sibling actions. The pencil edits that person and the camera adds a portrait.
+
+Zoom in if the controls are hidden. For multiple parent families, use **Add relative** in the profile and select a family. Missing or unresolved GEDCOM links can prevent adding a parent until the original references are checked. Studio offers parent buttons on vertical card charts and a right-click or long-press menu. Select a person in Studio to edit details or manage photos.
 
 ## Studio
 
@@ -23,7 +33,7 @@ Open Studio from the welcome screen for a new tree, a fictional example, a saved
 | Records | Names in multiple languages, life events, approximate dates, photo cropping, adoption and foster links. |
 | Reports | Family book, ancestor and descendant numbering, name index, family timeline, historical events, calendar and recurring iCalendar export. |
 | Printing | Book and chart printing, tiled A4/A3 posters, single large sheets and PDF through the browser print dialog. |
-| Preferences | English, Russian and Uzbek Studio interface, five themes and system appearance. The archive editor uses English. |
+| Preferences | English and Ukrainian in both editors. Studio also offers Russian, Uzbek, five themes and system appearance. |
 | Exchange | Studio supports GEDCOM 5.5.1 and 7.0, text encodings including Windows-1251 and ANSEL, and ZIP/GDZ photo packages. |
 
 ## Which file should I keep?
@@ -78,6 +88,12 @@ The build bundles strict TypeScript and CSS with esbuild, embeds a dedicated arc
 | `src/integration` | Studio lifecycle, archive transfer and record reconciliation |
 | `src/studio` | TypeScript and React chart, editing, import, print, recovery and report tools |
 | `tests`, `benchmarks` | Offline acceptance checks and synthetic workloads |
+
+## Releases
+
+Update the version in the package manifest and lockfile, rebuild, and commit the tested application with the sources. Push an annotated Git tag matching the version, such as `v1.1.0`. Write the release notes in the tag annotation. After verification, the tag workflow publishes the tracked `FamilyTree.html` file from that commit as the only application asset. GitHub also provides source code archives. Ordinary branches and pull requests only run verification.
+
+Before switching to a new version, export any changes from the open tab. Open the new application and load your latest archive. Keep a separate copy of the previous backup.
 
 ## Acknowledgments
 

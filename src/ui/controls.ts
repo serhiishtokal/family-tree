@@ -1,5 +1,7 @@
+import { tr } from '../core/language';
 import { esc, $, messageOf } from './dom';
 export const icons: Record<string, string> = {
+  camera: 'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   tree: 'M12 9v5M5 16v-3h14v3M9 3h6v6H9zM2 16h6v5H2zM16 16h6v5h-6z',
   people:
     'M16 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M14 4a4 4 0 0 1 0 7.5M18 14a5 5 0 0 1 4 5v2M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
@@ -52,7 +54,7 @@ export function btn(act: string, text = '', icon = '', cls = '', id = '', title 
     '</button>'
   );
 }
-export const count = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many);
+export { count } from '../core/language';
 export const sectionHead = (s: string, r = '') =>
   '<div class="sectionHead"><h3>' + esc(s) + '</h3>' + r + '</div>';
 export const notice = (s: string) => '<p class="muted note">' + esc(s) + '</p>';
@@ -89,13 +91,13 @@ export function modal(
     '<form id="form"><div class="modalHead"><h2>' +
     esc(title) +
     '</h2>' +
-    btn('cancel', '', 'x', '', '', 'Close dialog') +
+    btn('cancel', '', 'x', '', '', tr('Close dialog')) +
     '</div><div class="modalBody">' +
     body +
     '<div id="error" role="alert" hidden></div></div>' +
     (ok
       ? '<div class="modalFoot">' +
-        btn('cancel', 'Cancel') +
+        btn('cancel', tr('Cancel')) +
         '<button type="submit" class="primary">' +
         esc(ok) +
         '</button></div>'

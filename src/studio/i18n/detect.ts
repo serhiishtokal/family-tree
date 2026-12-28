@@ -2,6 +2,7 @@
 // чтобы функцию можно было проверять тестами.
 
 export const LANGUAGES = [
+  { code: 'uk', label: 'Українська' },
   { code: 'ru', label: 'Русский' },
   { code: 'uz', label: 'Oʻzbekcha' },
   { code: 'en', label: 'English' },
@@ -14,7 +15,7 @@ export const isLanguage = (value: string | null | undefined): value is LanguageC
 
 // Языки, носителям которых русский интерфейс обычно понятнее английского
 // (узбекский теперь свой — в списке его нет)
-const PREFER_RUSSIAN = ['ru', 'kk', 'ky', 'tg', 'be', 'uk', 'az', 'hy', 'ka', 'tk'];
+const PREFER_RUSSIAN = ['ru', 'kk', 'ky', 'tg', 'be', 'az', 'hy', 'ka', 'tk'];
 
 // Сохранённый выбор → язык браузера → английский
 export function detectLanguage(saved: string | null, browserLanguages: readonly string[]): LanguageCode {

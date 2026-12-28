@@ -68,6 +68,16 @@ describe('операции с древом', () => {
     expect(parentsOf(tree, ids.Сын!)).toHaveLength(3);
   });
 
+  it('checks every sibling when adding a parent to a shared family', () => {
+    let { tree, ids } = people(createTree('Test'), 'A', 'B', 'C', 'D');
+    tree = linkSibling(tree, ids.A, ids.B).tree;
+    tree = linkParent(tree, ids.C, ids.B).tree;
+    expectOpError(() => linkParent(tree, ids.A, ids.C), 'cycle');
+    tree = linkParent(tree, ids.A, ids.D).tree;
+    expectOpError(() => linkParent(tree, ids.A, ids.C), 'cycle');
+    expect(parentsOf(tree, ids.B).map((p) => p.person.id)).toEqual([ids.D]);
+  });
+
   it('нельзя стать своим же предком', () => {
     let { tree, ids } = people(createTree('Т'), 'Дед', 'Отец', 'Внук');
     tree = linkParent(tree, ids.Отец!, ids.Дед!).tree;

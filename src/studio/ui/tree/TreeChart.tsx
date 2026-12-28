@@ -25,7 +25,7 @@ import { genderSurname } from '../../model/names';
 import { urlFor } from '../media';
 import { useAddRelative, type RelativeKind } from '../useAddRelative';
 import { ArtTreeContent } from './ArtTree';
-import { CardContextMenu, QuickAdd } from './CardActions';
+import { CardContextMenu, ParentSlots, QuickAdd } from './CardActions';
 import { contextMenuHandlers } from './cardEvents';
 import { PanZoom, type MinimapRect, type Viewport } from './PanZoom';
 import { X } from 'lucide-react';
@@ -86,7 +86,7 @@ export function TreeChart() {
   return (
     <>
       <PanZoom
-        bounds={layout.bounds}
+        bounds={layout.kind === 'cards' && !horizontal ? { ...layout.bounds, minY: layout.bounds.minY - 44 } : layout.bounds}
         center={center}
         label={t('tree.canvasLabel')}
         onBackgroundClick={() => select(undefined)}
@@ -340,7 +340,7 @@ export function CardsContent({
     return maxX >= vp.minX && minX <= vp.maxX && maxY >= vp.minY && minY <= vp.maxY;
   });
   const cards = chart.cards.filter(
-    (c) => c.x + CARD_W >= vp.minX && c.x <= vp.maxX && c.y + CARD_H >= vp.minY && c.y <= vp.maxY,
+    (c) => c.x + CARD_W >= vp.minX && c.x <= vp.maxX && c.y + CARD_H >= vp.minY && c.y - 44 <= vp.maxY,
   );
   const media = useApp((s) => s.session!.media);
   // Значок «!» — у того, о ком замечание проверки
@@ -383,6 +383,11 @@ export function CardsContent({
           />
         );
       })}
+      {!print && onQuickAdd && vp.scale >= 0.5 && cards.map((c) =>
+        !c.duplicate && !c.dir && tree.people[c.personId] && (
+          <ParentSlots key={c.key} box={c} tree={tree} onAdd={onQuickAdd} />
+        )
+      )}
       {!print && onQuickAdd && selectedBox && <QuickAdd box={selectedBox} tree={tree} onAdd={onQuickAdd} scale={vp.scale} />}
     </>
   );

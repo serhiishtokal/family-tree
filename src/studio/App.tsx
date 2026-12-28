@@ -20,7 +20,7 @@ export function App() {
           <StartScreen />
           <footer className="footer">
             <span>{t('footer.version', { version: __APP_VERSION__ })}</span>
-            <span>Includes KinMap technology · MIT</span>
+            <span>KinMap · MIT</span>
           </footer>
         </>
       )}

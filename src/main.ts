@@ -1,7 +1,9 @@
+import { startLanguage } from './ui/language';
+import { shortcutKey, tr } from './core/language';
 import { launchStudio } from './integration/launch';
 import { protectArchive } from './ui/password';
 import { watchPhotos } from './media/photos';
-import { bindMap, pan, zoom, dragged, draw, fit, resetZoom } from './visualization/viewport';
+import { relativesMenu, bindMap, pan, zoom, dragged, draw, fit, resetZoom } from './visualization/viewport';
 import {
   gotoPerson,
   pick,
@@ -20,6 +22,7 @@ import { dismiss, pop, btn, closeModal } from './ui/controls';
 import { undo, transact } from './ui/transactions';
 import { nameTree, personForm, familyForm, deletePerson, addPhoto, photoModal } from './ui/forms';
 import { addAttachments, getAttachment, removeAttachment } from './ui/attachments';
+startLanguage(() => render(true));
 watchPhotos();
 bindMap(gotoPerson, pick);
 startFiles();
@@ -42,11 +45,11 @@ $('search').onkeydown = (e) => {
 document.addEventListener('keydown', (e) => {
   if (document.body.classList.contains('in-studio')) return;
   if ($('dialog').open || !state.tree.key) {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') e.preventDefault();
+    if ((e.ctrlKey || e.metaKey) && shortcutKey(e) === 's') e.preventDefault();
     return;
   }
   if (e.key === 'Escape') dismiss();
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+  if ((e.ctrlKey || e.metaKey) && shortcutKey(e) === 's') {
     e.preventDefault();
     exportArchive();
     return;
@@ -56,7 +59,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     $('search').focus();
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+  if ((e.ctrlKey || e.metaKey) && shortcutKey(e) === 'z') {
     e.preventDefault();
     undo();
   }
@@ -87,6 +90,7 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('#searchBox') || b) $('results').hidden = true;
   $('menu').hidden = true;
   if (!b || b.disabled) return;
+  if (b.closest('.card') && dragged() && e.detail !== 0) return;
   const { act, id = '' } = b.dataset;
   switch (act) {
     case 'trees':
@@ -120,8 +124,21 @@ document.addEventListener('click', (e) => {
       return turnPage(-1);
     case 'nextPage':
       return turnPage(1);
+    case 'cardAdd':
+      return relativesMenu(b, id);
+    case 'cardEdit':
+      return personForm('edit', id);
+    case 'cardPhoto':
+      return addPhoto(id);
+    case 'father':
+    case 'mother':
+    case 'parent':
+    case 'child':
+    case 'partner':
+    case 'sibling':
+      return personForm('relative', id, act);
     case 'select':
-      if (!dragged() || !b.classList.contains('card') || e.detail === 0) pick(id);
+      pick(id);
       break;
     case 'mode':
       state.mode = id;
@@ -171,16 +188,16 @@ document.addEventListener('click', (e) => {
     case 'more':
       return pop(
         b,
-        btn('setHome', 'Make home person', 'home') +
-          btn('addPhoto', 'Add a portrait', 'image') +
-          btn('delete', 'Delete person', 'delete', 'dangerText'),
+        btn('setHome', tr('Make home person'), 'home') +
+          btn('addPhoto', tr('Add a portrait'), 'image') +
+          btn('delete', tr('Delete person'), 'delete', 'dangerText'),
       );
     case 'setHome':
       transact(
         () => {
           state.tree.home = state.selected;
         },
-        'Home person changed',
+        tr('Home person changed'),
         false,
       );
       break;

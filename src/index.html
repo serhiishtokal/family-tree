@@ -13,19 +13,21 @@
 <div id="root" hidden></div>
 <section id="welcome" hidden aria-labelledby="welcomeTitle">
  <div class="welcomeCard">
+  <div id="welcomeLanguage"></div>
   <div id="welcomeLogo" class="logo"></div>
   <h1 id="welcomeTitle">Family archive</h1>
   <p class="muted">Explore your family, photographs and records.</p>
   <div id="dropZone">
    <button class="primary" data-act="openArchive" type="button">Open archive</button>
-   <p class="muted">or drop a <strong>.familytree</strong> file here</p>
+   <p class="muted">or drop a .familytree file here</p>
   </div>
   <div class="welcomeActions">
    <button type="button" data-act="newTree">Create a tree</button>
    <button type="button" data-act="import">Import GEDCOM</button>
   </div>
-  <button class="studioEntry" type="button" data-act="studio">Open Studio <span>Charts, family books, timeline and .kinmap files</span></button>
+  <button class="studioEntry" type="button" data-act="studio"><b>Open Studio</b><span>Charts, family books, timeline and .kinmap files</span></button>
   <small>Works offline. Your data stays on this device.</small>
+  <small id="version"></small>
  </div>
 </section>
 <input id="archiveFile" type="file" accept=".familytree,.family.zip" hidden>

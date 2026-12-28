@@ -1059,6 +1059,7 @@ body { font-size: 15px; -webkit-font-smoothing: antialiased; }
 .menu-item:disabled, .menu-list button:disabled { opacity: 0.45; cursor: default; }
 .menu-item-danger, .menu-item-danger svg { color: var(--danger) !important; }
 
+.settings-popover .segmented-full { display: grid; grid-template-columns: 1fr 1fr; }
 .settings-popover { width: 310px; padding: 12px; display: flex; flex-direction: column; gap: 14px; }
 .popover-section { display: flex; flex-direction: column; gap: 8px; }
 .popover-label { font-size: 0.78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
@@ -1102,7 +1103,7 @@ body { font-size: 15px; -webkit-font-smoothing: antialiased; }
   color: var(--accent-text);
 }
 
-.context-menu { position: fixed; top: auto; right: auto; width: 240px; }
+.context-menu { position: fixed; max-height: calc(100dvh - 8px); overflow-y: auto; top: auto; right: auto; width: 240px; }
 .context-title { padding: 6px 10px 4px; font-weight: 600; font-size: 0.88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Панель вида */
@@ -1141,6 +1142,14 @@ body { font-size: 15px; -webkit-font-smoothing: antialiased; }
 .zoom-controls .icon-btn { width: 32px; height: 32px; }
 
 .quick-add { animation: pop-in 0.15s ease-out; }
+.parent-slots g { cursor: pointer; color: var(--accent); }
+.parent-slots .father { color: var(--sex-m); }
+.parent-slots .mother { color: var(--sex-f); }
+.parent-slots path { fill: none; stroke: currentColor; pointer-events: none; }
+.parent-slots rect { fill: var(--surface); stroke: currentColor; stroke-dasharray: 4 3; }
+.parent-slots text { font-size: 11px; font-weight: 600; fill: var(--text); pointer-events: none; }
+.parent-slots g:is(:hover, :focus-visible) rect { stroke-width: 2; fill: var(--card-focus); }
+@media print { .parent-slots, .quick-add { display: none; } }
 .quick-btn { cursor: pointer; }
 .quick-btn circle:not(.quick-hit) { fill: var(--accent); stroke: var(--surface); stroke-width: 2.5; transition: r 0.12s; }
 .quick-btn path { stroke: var(--accent-text); stroke-width: 2; stroke-linecap: round; }

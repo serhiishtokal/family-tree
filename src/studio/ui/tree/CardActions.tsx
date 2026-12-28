@@ -1,3 +1,4 @@
+import { missingRoles } from '../../../core/parents';
 import { Crosshair, GitBranch, Heart, Link2, Merge, PanelRightOpen, Trash, UserPlus, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,15 +22,46 @@ import type { RelativeKind } from '../useAddRelative';
 
 const R = 11;
 
+function parentKinds(tree: TreeData, id: string) {
+  return missingRoles(parentsOf(tree, id).filter((p) => p.relation === 'birth').map((p) => p.person.sex));
+}
 
-/** Какой «родитель» добавить: отца, мать или (если нет обоих) любого */
-export function parentKind(tree: TreeData, personId: string): RelativeKind | null {
-  const birth = parentsOf(tree, personId).filter((p) => p.relation === 'birth');
-  if (birth.length >= 2) return null;
-  const hasFather = birth.some((p) => p.person.sex === 'M');
-  const hasMother = birth.some((p) => p.person.sex === 'F');
-  if (!birth.length) return 'parent';
-  return hasFather ? 'mother' : hasMother ? 'father' : 'parent';
+export function ParentSlots({ box, tree, onAdd }: {
+  box: CardBox;
+  tree: TreeData;
+  onAdd: (personId: string, kind: RelativeKind) => void;
+}) {
+  const { t } = useTranslation();
+  const nameOf = useNameOf();
+  const id = box.personId;
+  const roles = parentKinds(tree, id);
+  if (!roles.length) return null;
+  return (
+    <g className="parent-slots" transform={`translate(${box.x} ${box.y})`}>
+      {roles.map((kind) => {
+        const x = kind === 'mother' ? CARD_W - 43 : 43;
+        const title = parentTitle(t, kind) + ' · ' + nameOf(tree.people[id]);
+        return (
+          <g key={kind} role="button" aria-label={title} tabIndex={0} className={kind}
+            onClick={(e) => { e.stopPropagation(); onAdd(id, kind); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                onAdd(id, kind);
+              }
+            }}>
+            <title>{title}</title>
+            <path d={`M${x} -12 V-6 H90 V0`} />
+            <rect x={x - 42} y={-40} width={84} height={28} rx={8} />
+            <text x={x} y={-22} textAnchor="middle">
+              {t(kind === 'father' ? 'relations.addFather' : kind === 'mother' ? 'relations.addMother' : 'relations.addParent')}
+            </text>
+          </g>
+        );
+      })}
+    </g>
+  );
 }
 
 /** «Добавить отца» / «Добавить мать» / «Добавить родителя» */
@@ -52,7 +84,8 @@ export function QuickAdd({
 }) {
   const { t } = useTranslation();
   const id = box.personId;
-  const pk = parentKind(tree, id);
+  const roles = parentKinds(tree, id);
+  const pk = box.dir || scale < 0.5 ? (roles.length === 2 ? 'parent' : roles[0]) : null;
   // При отдалении кнопки не должны становиться крошечными: компенсируем масштаб (но не больше чем в 3 раза)
   const s = Math.min(3, Math.max(1, 1 / scale));
   // Кнопки — прямо на краях карточки: наружу выходит только половина кружка,
@@ -123,8 +156,8 @@ export function CardContextMenu({ onAdd }: { onAdd: (personId: string, kind: Rel
   };
   // Меню не должно вылезать за край экрана
   const x = menu ? Math.min(menu.x, window.innerWidth - 240) : 0;
-  const y = menu ? Math.min(menu.y, window.innerHeight - 460) : 0;
-  const pk = person && tree ? parentKind(tree, person.id) : null;
+  const y = menu ? Math.max(4, Math.min(menu.y, window.innerHeight - 510)) : 0;
+  const roles = person && tree ? parentKinds(tree, person.id) : [];
   const rootId = tree?.rootPersonId;
 
   return (
@@ -139,11 +172,11 @@ export function CardContextMenu({ onAdd }: { onAdd: (personId: string, kind: Rel
             <Crosshair size={16} strokeWidth={1.75} /> {t('tree.center')}
           </button>
           <hr />
-          {pk && (
-            <button type="button" role="menuitem" className="menu-item" onClick={run(() => onAdd(person.id, pk))}>
+          {roles.map((pk) => (
+            <button key={pk} type="button" role="menuitem" className="menu-item" onClick={run(() => onAdd(person.id, pk))}>
               <UserPlus size={16} strokeWidth={1.75} /> {parentTitle(t, pk)}
             </button>
-          )}
+          ))}
           <button type="button" role="menuitem" className="menu-item" onClick={run(() => onAdd(person.id, 'spouse'))}>
             <Heart size={16} strokeWidth={1.75} /> {t('quick.spouse')}
           </button>

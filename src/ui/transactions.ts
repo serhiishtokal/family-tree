@@ -1,3 +1,4 @@
+import { tr } from '../core/language';
 import { change, undoChange } from '../core/session';
 import { showError, closeModal, notify } from './controls';
 import { messageOf } from './dom';
@@ -16,5 +17,5 @@ export function transact(fn: () => void, message: string, topology = true) {
 export function undo() {
   if (!undoChange()) return;
   render();
-  notify('Last change undone');
+  notify(tr('Last change undone'));
 }

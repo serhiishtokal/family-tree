@@ -350,12 +350,160 @@ kbd {
   box-shadow:
     0 3px 7px #3046330d,
     0 1px 2px #2c44330c;
+  overflow: visible;
+}
+.personHit,
+.personHit:hover {
+  background: transparent;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
   text-align: left;
   justify-content: flex-start;
-  padding: 12px 13px;
-  gap: 12px;
+  padding: 10px 24px 10px 11px;
+  gap: 10px;
   white-space: normal;
   overflow: hidden;
+}
+.cardAction {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--deep);
+  background: white;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--line);
+}
+.cardAction svg {
+  width: 15px;
+  height: 15px;
+}
+.cardEdit {
+  top: 3px;
+  right: 3px;
+  border: 0;
+  box-shadow: none;
+}
+.cardPhoto {
+  bottom: 13px;
+  left: 40px;
+}
+.cardAdd {
+  bottom: -16px;
+  left: calc(50% - 15px);
+  width: 30px;
+  height: 30px;
+  border-color: #93b3a5;
+}
+.cardAdd svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 2.4;
+}
+.cardAction:hover,
+.cardAction:focus-visible {
+  background: var(--wash);
+  color: var(--green);
+}
+.parentSlots {
+  position: absolute;
+  width: 100%;
+  left: 0;
+  bottom: calc(100% + 15px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  pointer-events: none;
+}
+.parentSlots.high {
+  bottom: calc(100% + 32px);
+}
+.parentSlots::before,
+.parentSlots::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  height: 8px;
+  border-left: 1.5px dashed #7b9b8f;
+}
+.parentSlots.high::before {
+  height: 25px;
+}
+.parentSlots::after {
+  left: 24%;
+  width: 52%;
+  height: 7px;
+  border: 1.5px dashed #7b9b8f;
+  border-top: 0;
+  border-radius: 0 0 5px 5px;
+}
+.parentSlots::before {
+  margin-top: 7px;
+}
+.parentSlots.single:has(.mother)::after {
+  left: 50%;
+  width: 26%;
+  border-left: 0;
+}
+.parentSlots.single:not(:has(.mother))::after {
+  width: 26%;
+  border-right: 0;
+}
+.parentSlot {
+  pointer-events: auto;
+  min-height: 36px;
+  padding: 4px 2px;
+  gap: 3px;
+  font-size: 11.5px;
+  line-height: 1.15;
+  color: #295e72;
+  background: #f5fbfe;
+  border: 1.5px dashed #79a1b3;
+  white-space: normal;
+}
+.parentSlot svg {
+  width: 14px;
+  height: 14px;
+}
+.parentSlot.mother {
+  grid-column: 2;
+  background: #fff8f4;
+  color: #83462e;
+  border-color: #c28b77;
+}
+.high .parentSlot {
+  min-height: 60px;
+  flex-direction: column;
+  font-size: 12px;
+}
+.high .parentSlot svg {
+  width: 19px;
+  height: 19px;
+}
+.parentSlot:hover,
+.parentSlot:focus-visible {
+  background: var(--wash);
+  color: var(--deep);
+  border-color: var(--green);
+}
+.distant .cardAction,
+.distant .parentSlots,
+.sharedParent:empty {
+  display: none;
+}
+.sharedParent {
+  color: #895724;
+  font-size: 13px;
+}
+@media print {
+  .cardAction,
+  .parentSlots {
+    display: none;
+  }
 }
 .card:hover {
   background: #fff;
@@ -535,7 +683,30 @@ kbd {
     radial-gradient(#d5dcd2 0.85px, transparent 1px) 0 0/19px 19px,
     #f6f6ef;
 }
+#welcomeLanguage {
+  position: absolute;
+  right: 15px;
+  top: 15px;
+}
+select.language {
+  width: auto;
+  font-size: 13px;
+  padding: 6px;
+  color: var(--deep);
+  background-color: white;
+}
+.tools select.language {
+  max-width: 53px;
+  padding: 5px 2px;
+  font-size: 12px;
+}
+.welcomeCard #version {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+}
 .welcomeCard {
+  position: relative;
   width: min(448px, 100%);
   border: 1px solid var(--line);
   border-radius: 24px;
@@ -1362,5 +1533,45 @@ label.inline {
   }
   nav button {
     padding: 8px 10px;
+  }
+}
+
+@media (max-width: 1280px) {
+  :lang(uk) nav button span {
+    display: none;
+  }
+}
+@media (max-width: 739px) {
+  .tools select.language {
+    max-width: 46px;
+  }
+  .identity small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #brand {
+    max-width: 100%;
+  }
+  .personTools {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 415px) {
+  #welcomeLanguage {
+    position: static;
+    text-align: right;
+    margin: -8px -8px 0;
+  }
+  .welcomeCard .logo {
+    margin-top: -6px;
+  }
+  #brand {
+    gap: 4px;
+  }
+  .identity small {
+    display: none;
   }
 }

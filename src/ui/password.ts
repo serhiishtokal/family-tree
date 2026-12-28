@@ -1,3 +1,4 @@
+import { tr } from '../core/language';
 import { deriveKey, decrypt, encrypt, isEncrypted, type EncryptionKey } from '../studio/file/crypto';
 import { modal, notice, btn, closeModal, notify } from './controls';
 import { state } from '../core/session';
@@ -16,15 +17,17 @@ export function protectArchive() {
   const input = (key: string, label: string) =>
     '<label>' + label + '<input autocomplete="new-password" type="password" name="' + key + '"></label>';
   const warning = notice(
-    'Applies to future .familytree and standalone HTML exports. Keep your password safe. It cannot be recovered. Previous files and GEDCOM exports are unchanged.',
+    tr(
+      'Applies to future .familytree and standalone HTML exports. Keep your password safe. It cannot be recovered. Previous files and GEDCOM exports are unchanged.',
+    ),
   );
   modal(
-    archiveKey ? 'Change archive password' : 'Protect archive',
+    archiveKey ? tr('Change archive password') : tr('Protect archive'),
     warning +
-      input('password', 'New password') +
-      input('again', 'Repeat password') +
-      (archiveKey ? btn('clearKey', 'Remove password from future exports', '', 'dangerText') : ''),
-    'Set password',
+      input('password', tr('New password')) +
+      input('again', tr('Repeat password')) +
+      (archiveKey ? btn('clearKey', tr('Remove password from future exports'), '', 'dangerText') : ''),
+    tr('Set password'),
     async (f) => {
       if (f.password.length < 8) throw Error('Use at least eight characters.');
       if (f.password !== f.again) throw Error('The passwords do not match.');
@@ -37,9 +40,9 @@ export function protectArchive() {
   if (clear)
     clear.onclick = () =>
       modal(
-        'Remove password?',
-        notice('New archive and standalone exports will be readable by anyone who gets a copy.'),
-        'Remove password',
+        tr('Remove password?'),
+        notice(tr('New archive and standalone exports will be readable by anyone who gets a copy.')),
+        tr('Remove password'),
         () => setKey(null),
       );
 }
@@ -48,7 +51,7 @@ function setKey(key: EncryptionKey | null) {
   state.dirty = true;
   closeModal();
   header();
-  notify('Export a new archive to save the change.');
+  notify(tr('Export a new archive to save the change.'));
 }
 export function unlock(
   input: ArrayBuffer,
@@ -57,9 +60,11 @@ export function unlock(
   const bytes = new Uint8Array(input);
   if (!isEncrypted(bytes)) return open(input, null);
   modal(
-    'Unlock family archive',
-    '<label>Password<input type="password" name="password" autocomplete="current-password" required></label>',
-    'Unlock',
+    tr('Unlock family archive'),
+    '<label>' +
+      tr('Password') +
+      '<input type="password" name="password" autocomplete="current-password" required></label>',
+    tr('Unlock'),
     async (f) => {
       const form = $('form');
       let result;

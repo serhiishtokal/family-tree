@@ -1,3 +1,5 @@
+import { localizeShell } from '../ui/language';
+import { tr } from '../core/language';
 import { releasePhotos } from '../studio/ui/media';
 import { createRoot, type Root } from 'react-dom/client';
 import { App } from '../studio/App';
@@ -47,7 +49,7 @@ export async function mount(linked: boolean, copies: boolean, form: HTMLElement,
     return;
   }
   displayStudio(true);
-  document.title = 'Family Tree Studio';
+  document.title = tr('Family Tree Studio');
   document.documentElement.lang = i18n.language;
   root = createRoot($('root'));
   root.render(<App />);
@@ -71,8 +73,8 @@ export async function leave(apply: boolean) {
     resetPhotos();
     message =
       link && copy
-        ? 'Saved as a new tree. Attachments for removed people remain in the original.'
-        : 'Changes applied. Export the archive to keep them.';
+        ? tr('Saved as a new tree. Attachments for removed people remain in the original.')
+        : tr('Changes applied. Export the archive to keep them.');
   }
   root?.unmount();
   root = undefined;
@@ -82,8 +84,7 @@ export async function leave(apply: boolean) {
   closeContextMenu();
   projection = undefined;
   document.documentElement.removeAttribute('data-theme');
-  document.documentElement.lang = 'en';
-  document.title = 'Family archive';
+  localizeShell();
   displayStudio(false);
   if (state.tree.key) render();
   if (message) notify(message);

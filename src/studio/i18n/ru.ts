@@ -213,6 +213,7 @@ export const ru = {
     relUnknown: 'не указано',
   },
   picker: {
+    sharedParent: "Этот родитель может также стать родителем других детей в семье ({{names}}).",
     titleFather: 'Добавить отца',
     titleMother: 'Добавить мать',
     titleParent: 'Добавить родителя',
