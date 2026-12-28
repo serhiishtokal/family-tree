@@ -94,7 +94,7 @@ export function Relations({ person }: { person: Person }) {
             <li key={`${p.familyId}-${p.person.id}`} className="rel-row">
               {personLink(p.person)}
               {relationSelect(p.familyId, id, p.relation)}
-              {unlinkButton(() => apply((tr) => unlinkParent(tr, id, p.person.id)))}
+              {unlinkButton(() => apply((tr) => unlinkParent(tr, id, p.person.id, p.familyId)))}
             </li>
           ))}
         </ul>

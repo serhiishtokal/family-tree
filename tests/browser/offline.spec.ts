@@ -770,3 +770,276 @@ test('focus history restores a relationship path centered between two people', a
   await expect.poll(() => chartPosition(p), { timeout: 1000 }).toEqual(pathView);
   await expect(p.locator('.path-chip')).toBeVisible();
 });
+
+async function enableBrowserRecovery(p: Page) {
+  await menu(p, /Browser recovery/);
+  await accept(p);
+  await expect(dialog(p)).toContainText('Restore');
+  await p.keyboard.press('Escape');
+}
+
+test('recovery stays honest after a file write races an edit and asks for a fresh destination', async ({
+  page: p,
+}) => {
+  await load(p);
+  await enableBrowserRecovery(p);
+  await p.evaluate(() => {
+    let picks = 0;
+    Object.defineProperty(window, 'showSaveFilePicker', {
+      configurable: true,
+      value: async () => {
+        document.body.dataset.picks = String(++picks);
+        return {
+          name: 'Test.familytree',
+          createWritable: async () => ({
+            write: async () => {
+              if (picks === 1) {
+                document.body.dataset.writing = 'true';
+                await new Promise<void>((resolve) =>
+                  document.addEventListener('finish-save', () => resolve(), { once: true }),
+                );
+              }
+            },
+            close: async () => {},
+            abort: async () => {},
+          }),
+        };
+      },
+    });
+  });
+  const button = p.locator('.toolbar-buttons .btn-primary');
+  await button.click();
+  await expect(p.locator('body')).toHaveAttribute('data-writing', 'true');
+  await p.locator('.tree-name').fill('Later revision');
+  await p.evaluate(() => document.dispatchEvent(new Event('finish-save')));
+  await expect(button).toBeEnabled();
+  await menu(p, /Close archive/);
+  await accept(p);
+  await expect(p.locator('.recent-item .badge-warn')).toBeVisible();
+  await p.locator('.recent-item .btn-primary').click();
+  await expect(p.locator('.tree-name')).toHaveValue('Later revision');
+  await expect(p.locator('.status-text')).toHaveText('Not saved to file');
+  await button.click();
+  await expect(p.locator('body')).toHaveAttribute('data-picks', '2');
+  await expect(p.locator('.status-text')).toHaveText('Saved');
+});
+
+test('a recovery transaction aborted after put success cannot close an unsaved archive', async ({
+  page: p,
+}) => {
+  await load(p);
+  await enableBrowserRecovery(p);
+  await p.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      const req = put.call(this, value, key);
+      if (this.name === 'trees') req.addEventListener('success', () => this.transaction.abort());
+      return req;
+    };
+  });
+  await p.locator('.tree-name').fill('Keep this edit');
+  await menu(p, /Close archive/);
+  await accept(p);
+  await expect(dialog(p)).toContainText('Browser recovery failed');
+  await expect(dialog(p).getByRole('button', { name: 'Discard changes' })).not.toBeFocused();
+  await p.keyboard.press('Escape');
+  await expect(p.locator('.tree-name')).toHaveValue('Keep this edit');
+  await expect(p.locator('.status-text')).toHaveText('Not saved to file');
+  const result = await save(p);
+  expect((await deserializeArchive(result.bytes)).archive.active.name).toBe('Keep this edit');
+});
+
+test('a canceled snapshot read cannot overwrite another open archive', async ({ page: p }) => {
+  await load(p);
+  await enableBrowserRecovery(p);
+  await p.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (data) {
+      if (data.action === 'read') {
+        document.body.dataset.paused = 'true';
+        document.addEventListener('resume', () => send.call(this, data), { once: true });
+        this.addEventListener('message', () => (document.body.dataset.finished = 'true'));
+      } else send.call(this, data);
+    };
+  });
+  await menu(p, /Auto-backups/);
+  await dialog(p).getByRole('button', { name: 'Restore' }).first().click();
+  await expect(p.locator('body')).toHaveAttribute('data-paused', 'true');
+  await p.keyboard.press('Escape');
+  await menu(p, /Close archive/);
+  await accept(p);
+  await p.locator('.welcome .btn-ghost').click();
+  await expect(p.locator('.tree-name')).toHaveValue(/Kovalenko/);
+  await p.evaluate(() => document.dispatchEvent(new Event('resume')));
+  await expect(p.locator('body')).toHaveAttribute('data-finished', 'true');
+  await expect(p.locator('.tree-name')).toHaveValue(/Kovalenko/);
+});
+
+test('linked GEDZIP documents become downloadable attachments and missing files are reported', async ({
+  page: p,
+}) => {
+  const ged = child
+    .replace('1 BIRT', '1 OBJE @O1@\n1 BIRT')
+    .replace(
+      '0 TRLR',
+      '0 @O1@ OBJE\n1 FILE docs/page.pdf\n2 FORM application/pdf\n1 FILE missing.txt\n0 TRLR',
+    );
+  const bytes = Buffer.from('synthetic file bytes');
+  const buffer = Buffer.from(zipSync({ 'gedcom.ged': strToU8(ged), 'docs/page.pdf': bytes }));
+  await p.locator('#import-file').setInputFiles({ name: 'Example.gdz', mimeType: 'application/zip', buffer });
+  await expect(dialog(p)).toContainText('Attached files: 1');
+  await expect(dialog(p)).toContainText('Referenced files not found: 1');
+  await accept(p);
+  const archive = await save(p);
+  await p.reload();
+  await open(p, archive.bytes);
+  await nav(p, 'Media');
+  const file = await download(p, () => p.locator('.file-row button').click());
+  expect(file.name).toBe('page.pdf');
+  expect(file.bytes).toEqual(bytes);
+});
+
+test('redacted branch downloads omit the private name from both filename and GEDCOM header', async ({
+  page: p,
+}) => {
+  await load(p, child.replace('Tree /Example/', 'Private /Example/'));
+  await p.locator('.card.focus').click({ button: 'right' });
+  await p.getByRole('menuitem', { name: /Save branch/ }).click();
+  await dialog(p).locator('[name=branch-format]').last().check();
+  const result = await download(p, () => accept(p));
+  expect(result.name).toBe('Family Tree.ged');
+  expect(result.bytes.toString()).not.toContain('Private');
+});
+
+test('report links reveal the person and Home recenters a previously panned root', async ({ page: p }) => {
+  await p.locator('.welcome .btn-ghost').click();
+  const { home, canvas, focus } = focusControls(p);
+  await canvas.press('ArrowLeft');
+  await canvas.press('ArrowDown');
+  await home.click();
+  await expect
+    .poll(async () => {
+      const { x, y } = await chartPosition(p);
+      return Math.abs(x) + Math.abs(y);
+    })
+    .toBe(0);
+  await nav(p, 'Reports');
+  await p
+    .locator('.report-grid')
+    .getByRole('button', { name: /Family statistics/ })
+    .click();
+  await dialog(p).locator('.link-btn').first().click();
+  await expect(focus).toBeVisible();
+  await expect(p.locator('.editor')).toBeVisible();
+});
+
+test('landscape search keeps the last result in reach', async ({ page: p }) => {
+  await p.locator('.welcome .btn-ghost').click();
+  for (const [width, height] of [
+    [667, 320],
+    [860, 390],
+  ]) {
+    await p.setViewportSize({ width, height });
+    await p.locator('.tree-search input').fill('a');
+    const last = p.locator('.tree-search .search-results button').last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 0.99 });
+    await last.click();
+    if (width > 760) await p.locator('.editor-head-actions button').last().click();
+  }
+});
+
+test('Ukrainian alternate names survive an archive round trip without replacing the main spelling', async ({
+  page: p,
+}) => {
+  await load(p);
+  await p.locator('.card.focus').click();
+  await p.getByRole('button', { name: /Name in another language/ }).click();
+  await expect(p.locator('.name-variant select')).toHaveValue('uk');
+  await p.locator('.name-variant input').first().fill('Олексій');
+  await p.locator('.name-variant input').last().fill('Гончар');
+  const backup = await save(p);
+  await p.reload();
+  await p.locator('.welcome-language').selectOption('uk');
+  await open(p, backup.bytes);
+  await expect(p.locator('.card.focus')).toContainText('Олексій');
+  await p.locator('.card.focus').click();
+  await expect(p.locator('#field-given')).toHaveValue('Tree');
+  await expect(p.locator('.name-variant select')).toHaveValue('uk');
+  await expect(p.locator('.name-variant input').last()).toHaveValue('Гончар');
+});
+
+test('password changes stay unsaved across recovery until the encrypted file is written', async ({
+  page: p,
+}) => {
+  await load(p);
+  await save(p);
+  await enableBrowserRecovery(p);
+  await menu(p, /File password/);
+  for (const input of await dialog(p).locator('input[type=password]').all())
+    await input.fill('example only 2357');
+  await dialog(p).locator('input[type=checkbox]').check();
+  await accept(p);
+  await expect(p.locator('.status-text')).toHaveText('Not saved to file');
+  await menu(p, /Close archive/);
+  await accept(p);
+  await expect(p.locator('.recent-item .badge-warn')).toBeVisible();
+  await p.locator('.recent-item .btn-primary').click();
+  await dialog(p).locator('input[type=password]').fill('example only 2357');
+  await accept(p);
+  await expect(p.locator('.status-text')).toHaveText('Not saved to file');
+  const saved = await save(p);
+  expect((await deserializeArchive(saved.bytes, 'example only 2357')).key).not.toBeNull();
+});
+
+test('a fresh date draft protects the tab even before the field loses focus', async ({ page: p }) => {
+  await load(p);
+  await p.locator('.card.focus').click();
+  await save(p);
+  const wouldWarn = () =>
+    p.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  expect(await wouldWarn()).toBe(false);
+  await p.locator('#field-birth-date').fill('13 May 1972');
+  await expect.poll(wouldWarn).toBe(true);
+});
+
+test('editing a highlighted person clears the obsolete relationship label', async ({ page: p }) => {
+  await p.locator('.welcome .btn-ghost').click();
+  await p.locator('.card[aria-label^="Serhii "]').click();
+  await p.locator('.view-bar-end').getByRole('button', { name: 'Relationship' }).click();
+  await p.locator('.kin-path-head button').click();
+  await expect(p.locator('.path-chip')).toBeVisible();
+  await p.locator('.card.focus').click();
+  await p.locator('#field-given').fill('Updated');
+  await expect(p.locator('.path-chip')).toHaveCount(0);
+  await p.locator('.card[aria-label^="Oleksii "]').dblclick();
+  await focusControls(p).back.click();
+  await expect(p.locator('.path-chip')).toHaveCount(0);
+  await expect(p.locator('.card.focus')).toContainText('Updated');
+});
+
+test('a late import from the welcome screen cannot replace a tree started in the meantime', async ({
+  page: p,
+}) => {
+  await p.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      document.body.dataset.reading = 'true';
+      await new Promise<void>((resolve) =>
+        document.addEventListener('read-file', () => resolve(), { once: true }),
+      );
+      const buffer = await read.call(this);
+      document.body.dataset.reading = 'finished';
+      return buffer;
+    };
+  });
+  await p.locator('#import-file').setInputFiles(gedFile(child));
+  await expect(p.locator('body')).toHaveAttribute('data-reading', 'true');
+  await p.locator('.welcome .btn-ghost').click();
+  await p.locator('.tree-name').fill('Current archive');
+  await p.evaluate(() => document.dispatchEvent(new Event('read-file')));
+  await expect(p.locator('body')).toHaveAttribute('data-reading', 'finished');
+  await expect(p.locator('.tree-name')).toHaveValue('Current archive');
+  await expect(p.locator('dialog[open]')).toHaveCount(0);
+  await expect(p.locator('.tree-selector option')).toHaveCount(2);
+});

@@ -10,7 +10,7 @@ import { treesOf } from '../model/archive';
 import { readGedcom } from '../file/gedcom';
 import { GedcomError, looksLikeGedcom } from '../gedcom/import';
 import { addTree, getState, notify, openSession, showImportReport } from '../state/store';
-import { addSnapshot, getFileHandle, getWorkingCopy, type WorkingCopy } from '../storage/local';
+import { addSnapshot, getWorkingCopy, type WorkingCopy } from '../storage/local';
 import { formatDateTime } from './format';
 import { Modal } from './Modal';
 import { usePrompt } from './usePrompt';
@@ -74,10 +74,9 @@ export function useOpenFlow() {
   }
 
   /** Импорт GEDCOM: новое древо + отчёт */
-  async function importGedcomInput(file: OpenedFile): Promise<void> {
-    const target = getState().session?.history.present.id;
+  async function importGedcomInput(file: OpenedFile, target = getState().session?.token): Promise<void> {
     const r = await gedcomToTree(file);
-    if (!r || target !== getState().session?.history.present.id) return;
+    if (!r || target !== getState().session?.token) return;
     // Связь с исходным файлом не сохраняем: автосохранение не должно перезаписать .ged форматом .familytree
     if (getState().session) addTree(r.tree, r.media);
     else await openSession({ tree: r.tree, media: r.media, key: null, syncedWithFile: false, handle: null });
@@ -112,6 +111,7 @@ export function useOpenFlow() {
   }
 
   async function openFile(file: OpenedFile): Promise<void> {
+    if (getState().session) return;
     setBusy(true);
     try {
       if (isGedcomFile(file)) {
@@ -123,7 +123,7 @@ export function useOpenFlow() {
       if (!decoded) return;
 
       // Нет ли в браузере более свежей версии этого же древа?
-      const copy = await getWorkingCopy(decoded.archive.id);
+      const copy = await getWorkingCopy(decoded.archive.id).catch(() => undefined);
       if (copy && copy.updatedAt > decoded.archive.updatedAt) {
         const choice = await newerPrompt.ask({ copy, fileTree: decoded.archive.active });
         if (choice === null) return;
@@ -145,11 +145,10 @@ export function useOpenFlow() {
             archive: fromBrowser.archive,
             localCopies: true,
             media: fromBrowser.media,
-            key: fromBrowser.key ?? decoded.key,
+            key: fromBrowser.key,
             fileName: file.name,
             handle: null,
             syncedWithFile: false,
-            lastFileSaveAt: copy.savedToFileAt,
           });
           return;
         }
@@ -180,16 +179,15 @@ export function useOpenFlow() {
     try {
       const decoded = await decode(copy.bytes, copy.name);
       if (!decoded) return;
-      const synced = !!copy.savedToFileAt && copy.savedToFileAt >= copy.updatedAt;
       await openSession({
         archive: decoded.archive,
         localCopies: true,
         media: decoded.media,
         key: decoded.key,
         fileName: copy.fileName,
-        handle: (await getFileHandle(copy.treeId)) ?? null,
-        syncedWithFile: synced,
-        lastFileSaveAt: copy.savedToFileAt,
+        // Recovery identifies an archive, but multiple files can contain that same archive.
+        handle: null,
+        syncedWithFile: copy.syncedWithFile,
       });
     } catch (e) {
       showLoadError(e);

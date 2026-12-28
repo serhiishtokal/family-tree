@@ -101,7 +101,7 @@ export function useAddRelative() {
           const familyId = fid ?? unions[0]?.id ?? NO_FAMILY;
           if (familyId) return linkChild(tr, personId, pid, { familyId }).tree;
           const single = unionsOf(tr, personId).find((f) => f.partners.length === 1);
-          return single ? linkChild(tr, personId, pid, { familyId: single.id }).tree : linkParent(tr, pid, personId).tree;
+          return linkChild(tr, personId, pid, single ? { familyId: single.id } : { singleParent: true }).tree;
         },
       });
     } else if ('childIn' in kind) {

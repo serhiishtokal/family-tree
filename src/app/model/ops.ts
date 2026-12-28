@@ -21,6 +21,7 @@ export type OpErrorCode =
   | 'alreadyLinked'
   | 'tooManyParents'
   | 'familyFull'
+  | 'sharedFamily'
   | 'chooseFamily'; // у родителя несколько союзов — нужно указать, в какой добавить ребёнка
 
 export class OpError extends Error {
@@ -91,6 +92,13 @@ export function updatePerson(tree: TreeData, id: PersonId, update: (p: Person) =
   return { ...tree, people: { ...tree.people, [id]: { ...updated, id } } };
 }
 
+// Marriage, divorce and union records belong to the original pair. Keep the
+// children connected without carrying those facts into another partnership.
+export function familyWithoutPartner(f: Family, personId: PersonId): Family {
+  if (!f.partners.includes(personId)) return f;
+  return { id: f.id, partners: f.partners.filter((p) => p !== personId), children: f.children, status: 'unknown' };
+}
+
 export function removePerson(tree: TreeData, id: PersonId): TreeData {
   getPerson(tree, id);
   const people = { ...tree.people };
@@ -98,8 +106,7 @@ export function removePerson(tree: TreeData, id: PersonId): TreeData {
   const families: Record<FamilyId, Family> = {};
   for (const f of Object.values(tree.families)) {
     families[f.id] = {
-      ...f,
-      partners: f.partners.filter((p) => p !== id),
+      ...familyWithoutPartner(f, id),
       children: f.children.filter((c) => c.id !== id),
     };
   }
@@ -112,14 +119,14 @@ export function removePerson(tree: TreeData, id: PersonId): TreeData {
 function assertCanBeParent(tree: TreeData, parentId: PersonId, childId: PersonId): void {
   getPerson(tree, parentId);
   getPerson(tree, childId);
-  if(tree.people[childId]?.unresolvedParents)throw new OpError('chooseFamily');
+  if (tree.people[childId]?.unresolvedParents) throw new OpError('chooseFamily');
   if (parentId === childId) throw new OpError('self');
   // Ребёнок не может быть предком своего родителя, и родитель не может уже быть его потомком
   if (isAncestor(tree, childId, parentId)) throw new OpError('cycle');
 }
 
 /** Сколько разных родителей данного типа (родные/приёмные…) уже у человека */
-function parentIdsByRelation(tree: TreeData, childId: PersonId, relation: ChildRelation): Set<PersonId> {
+export function parentIdsByRelation(tree: TreeData, childId: PersonId, relation: ChildRelation): Set<PersonId> {
   const ids = new Set<PersonId>();
   for (const f of parentFamiliesOf(tree, childId)) {
     if (f.children.find((c) => c.id === childId)?.relation === relation) f.partners.forEach((p) => ids.add(p));
@@ -129,9 +136,7 @@ function parentIdsByRelation(tree: TreeData, childId: PersonId, relation: ChildR
 
 /** Найти союз ровно этих двух людей */
 function findCouple(tree: TreeData, a: PersonId, b: PersonId): Family | undefined {
-  return Object.values(tree.families).find(
-    (f) => f.partners.length === 2 && f.partners.includes(a) && f.partners.includes(b),
-  );
+  return Object.values(tree.families).find((f) => f.partners.length === 2 && f.partners.includes(a) && f.partners.includes(b));
 }
 
 /**
@@ -151,15 +156,13 @@ export function linkParent(
   if (existing.has(parentId)) throw new OpError('alreadyLinked');
   if (existing.size >= 2) throw new OpError('tooManyParents');
 
-  const own = parentFamiliesOf(tree, childId).filter(
-    (f) => f.children.find((c) => c.id === childId)?.relation === relation,
-  );
-  if(own.length>1)throw new OpError('chooseFamily');
+  const own = parentFamiliesOf(tree, childId).filter((f) => f.children.find((c) => c.id === childId)?.relation === relation);
+  if (own.length > 1) throw new OpError('chooseFamily');
   const single = own.find((f) => f.partners.length === 1);
 
   if (single) {
     const couple = findCouple(tree, single.partners[0]!, parentId);
-    return {tree:addPartnerToFamily(tree,single.id,parentId),familyId:couple?.id??single.id};
+    return { tree: addPartnerToFamily(tree, single.id, parentId), familyId: couple?.id ?? single.id };
   }
 
   const noParents = own.find((f) => f.partners.length === 0);
@@ -177,12 +180,7 @@ export function linkParent(
 }
 
 /** Создать союз двух людей (брак или партнёрство) */
-export function linkPartners(
-  tree: TreeData,
-  a: PersonId,
-  b: PersonId,
-  status: UnionStatus = 'married',
-): { tree: TreeData; familyId: FamilyId } {
+export function linkPartners(tree: TreeData, a: PersonId, b: PersonId, status: UnionStatus = 'married'): { tree: TreeData; familyId: FamilyId } {
   getPerson(tree, a);
   getPerson(tree, b);
   if (a === b) throw new OpError('self');
@@ -199,17 +197,21 @@ export function linkChild(
   tree: TreeData,
   parentId: PersonId,
   childId: PersonId,
-  options: { familyId?: FamilyId; relation?: ChildRelation } = {},
+  options: { familyId?: FamilyId; relation?: ChildRelation; singleParent?: boolean } = {},
 ): { tree: TreeData; familyId: FamilyId } {
   const relation = options.relation ?? 'birth';
   assertCanBeParent(tree, parentId, childId);
 
+  // Adding a child must not change who their siblings' parents are. Only
+  // the Add parent flow shows and confirms the affected children.
+  const origins = parentFamiliesOf(tree, childId).filter((f) => f.children.some((c) => c.id === childId && c.relation === relation));
+  if (origins.some((f) => f.children.length > 1 && f.partners.length < 2)) throw new OpError('sharedFamily');
   const unions = unionsOf(tree, parentId);
   let family: Family | undefined;
   if (options.familyId) {
     family = getFamily(tree, options.familyId);
     if (!family.partners.includes(parentId)) throw new OpError('notFound');
-  } else if (unions.length === 0) {
+  } else if (options.singleParent || unions.length === 0) {
     return linkParent(tree, childId, parentId, relation);
   } else if (unions.length === 1) {
     family = unions[0]!;
@@ -247,7 +249,7 @@ export function addPartnerToFamily(tree: TreeData, familyId: FamilyId, personId:
   if (f.partners.includes(personId)) throw new OpError('alreadyLinked');
   if (f.partners.length >= 2) throw new OpError('familyFull');
   for (const c of f.children) {
-    assertCanBeParent(tree,personId,c.id);
+    assertCanBeParent(tree, personId, c.id);
     const parents = parentIdsByRelation(tree, c.id, c.relation);
     if (!parents.has(personId) && parents.size >= 2) throw new OpError('tooManyParents');
   }
@@ -277,8 +279,12 @@ export function linkSibling(tree: TreeData, personId: PersonId, siblingId: Perso
   getPerson(tree, personId);
   getPerson(tree, siblingId);
   if (personId === siblingId) throw new OpError('self');
+  if (tree.people[personId].unresolvedParents || tree.people[siblingId].unresolvedParents) throw new OpError('chooseFamily');
+  if (isAncestor(tree, personId, siblingId) || isAncestor(tree, siblingId, personId)) throw new OpError('cycle');
   const own = parentFamiliesOf(tree, personId);
-  const family = own.find((f) => f.children.find((c) => c.id === personId)?.relation === 'birth') ?? own[0];
+  const birth = own.filter((f) => f.children.some((c) => c.id === personId && c.relation === 'birth'));
+  if (birth.length > 1 || (!birth.length && own.length > 1)) throw new OpError('chooseFamily');
+  const family = birth[0] ?? own[0];
 
   if (family) {
     if (family.children.some((c) => c.id === siblingId)) throw new OpError('alreadyLinked');
@@ -286,7 +292,7 @@ export function linkSibling(tree: TreeData, personId: PersonId, siblingId: Perso
     const ids = parentIdsByRelation(tree, siblingId, 'birth');
     family.partners.forEach((p) => ids.add(p));
     if (ids.size > 2) throw new OpError('tooManyParents');
-    for (const p of family.partners) if (p === siblingId || isAncestor(tree, siblingId, p)) throw new OpError('cycle');
+    for (const p of family.partners) assertCanBeParent(tree, p, siblingId);
     const next = withFamily(tree, { ...family, children: [...family.children, { id: siblingId, relation: 'birth' }] });
     return { tree: next, familyId: family.id };
   }
@@ -313,8 +319,10 @@ export function unlinkChild(tree: TreeData, familyId: FamilyId, childId: PersonI
  * Убрать у ребёнка одного родителя. Братья и сёстры не затрагиваются:
  * ребёнок переходит в семью только со вторым родителем (если он был).
  */
-export function unlinkParent(tree: TreeData, childId: PersonId, parentId: PersonId): TreeData {
-  const f = parentFamiliesOf(tree, childId).find((x) => x.partners.includes(parentId));
+export function unlinkParent(tree: TreeData, childId: PersonId, parentId: PersonId, familyId?: FamilyId): TreeData {
+  const links = parentFamiliesOf(tree, childId).filter((f) => f.partners.includes(parentId) && (!familyId || f.id === familyId));
+  if (links.length > 1) throw new OpError('chooseFamily');
+  const f = links[0];
   if (!f) throw new OpError('notFound');
   const child = f.children.find((c) => c.id === childId)!;
   const remaining = f.partners.filter((p) => p !== parentId);
@@ -322,14 +330,12 @@ export function unlinkParent(tree: TreeData, childId: PersonId, parentId: Person
   let next = withFamily(tree, { ...f, children: f.children.filter((c) => c.id !== childId) });
   if (remaining.length > 0) {
     const other = remaining[0]!;
-    const single = Object.values(next.families).find(
-      (x) => x.id !== f.id && x.partners.length === 1 && x.partners[0] === other,
+    // Do not infer siblings just because the remaining parent has another
+    // family. A child already linked to this parent needs no duplicate link.
+    const exists = parentFamiliesOf(next, childId).some(
+      (family) => family.partners.includes(other) && family.children.some((c) => c.id === childId && c.relation === child.relation),
     );
-    if (single) {
-      next = withFamily(next, { ...single, children: [...single.children, child] });
-    } else {
-      next = withFamily(next, { id: newFamilyId(), partners: [other], status: 'unknown', children: [child] });
-    }
+    if (!exists) next = withFamily(next, { id: newFamilyId(), partners: [other], status: 'unknown', children: [child] });
   }
   return cleanupFamilies(next);
 }
@@ -337,7 +343,7 @@ export function unlinkParent(tree: TreeData, childId: PersonId, parentId: Person
 /** Убрать человека из союза: для пары — разорвать связь, для родителя — отвязать от детей */
 export function unlinkPartner(tree: TreeData, familyId: FamilyId, personId: PersonId): TreeData {
   const f = getFamily(tree, familyId);
-  return cleanupFamilies(withFamily(tree, { ...f, partners: f.partners.filter((p) => p !== personId) }));
+  return cleanupFamilies(withFamily(tree, familyWithoutPartner(f, personId)));
 }
 
 export function updateFamily(tree: TreeData, familyId: FamilyId, update: (f: Family) => Family): TreeData {
@@ -345,12 +351,14 @@ export function updateFamily(tree: TreeData, familyId: FamilyId, update: (f: Fam
   return withFamily(tree, { ...update(f), id: familyId });
 }
 
-export function setChildRelation(
-  tree: TreeData,
-  familyId: FamilyId,
-  childId: PersonId,
-  relation: ChildRelation,
-): TreeData {
+export function setChildRelation(tree: TreeData, familyId: FamilyId, childId: PersonId, relation: ChildRelation): TreeData {
+  const family = getFamily(tree, familyId);
+  const child = family.children.find((c) => c.id === childId);
+  if (!child) throw new OpError('notFound');
+  if (child.relation === relation) return tree;
+  const parents = parentIdsByRelation(tree, childId, relation);
+  for (const id of family.partners) parents.add(id);
+  if (parents.size > 2) throw new OpError('tooManyParents');
   return updateFamily(tree, familyId, (f) => ({
     ...f,
     children: f.children.map((c) => (c.id === childId ? { ...c, relation } : c)),

@@ -1,6 +1,6 @@
 import { combineRecords } from './mergeRecords';
 import { newTreeId } from './ids';
-import { OpError, cleanupFamilies } from './ops';
+import { OpError, cleanupFamilies, familyWithoutPartner, parentIdsByRelation } from './ops';
 import { isAncestor, parentFamiliesOf, unionsOf } from './queries';
 import type { Family, FamilyChild, LifeEvent, Person, PersonId, TreeData, PersonEvent } from './types';
 
@@ -28,6 +28,14 @@ function mergeEvent(a?: LifeEvent, b?: LifeEvent): LifeEvent | undefined {
 /** Данные двух записей: у `keep` приоритет, пустое дополняется из `drop` */
 export function mergePersonData(keep: Person, drop: Person): Person {
   const names = { ...drop.names, ...Object.fromEntries(Object.entries(keep.names).filter(([, v]) => v)) };
+  if (drop.names.variants?.length && keep.names.variants?.length) {
+    const variants = new Map(keep.names.variants.map((v) => [v.lang, v]));
+    for (const variant of drop.names.variants) {
+      const original = variants.get(variant.lang);
+      variants.set(variant.lang, original ? { ...variant, ...original } : variant);
+    }
+    names.variants = [...variants.values()];
+  }
   const merged: Person = {
     ...keep,
     sex: keep.sex !== 'U' ? keep.sex : drop.sex,
@@ -49,7 +57,9 @@ export function mergePersonData(keep: Person, drop: Person): Person {
     a.type === b.type &&
     JSON.stringify(a.date ?? null) === JSON.stringify(b.date ?? null) &&
     (a.place ?? '') === (b.place ?? '') &&
-    (a.title ?? '') === (b.title ?? '');
+    (a.title ?? '') === (b.title ?? '') &&
+    (a.note ?? '') === (b.note ?? '') &&
+    JSON.stringify(a.gedcom ?? []) === JSON.stringify(b.gedcom ?? []);
   const events = [...(keep.events ?? []), ...(drop.events ?? []).filter((e) => !keep.events?.some((k) => sameEvent(k, e)))];
   if (events.length) merged.events = events;
   const ignored = [...new Set([...(keep.ignoredChecks ?? []), ...(drop.ignoredChecks ?? [])])];
@@ -70,6 +80,12 @@ export function mergePeople(tree: TreeData, keepId: PersonId, dropId: PersonId):
   if (keepId === dropId) throw new OpError('self');
   // Нельзя склеить человека с его предком или потомком — получился бы «сам себе предок»
   if (isAncestor(tree, keepId, dropId) || isAncestor(tree, dropId, keepId)) throw new OpError('cycle');
+
+  for (const relation of ['birth', 'adopted', 'foster', 'unknown'] as const) {
+    const parents = parentIdsByRelation(tree, keepId, relation);
+    for (const id of parentIdsByRelation(tree, dropId, relation)) parents.add(id);
+    if (parents.size > 2) throw new OpError('tooManyParents');
+  }
 
   const swap = (id: PersonId) => (id === dropId ? keepId : id);
   let families: Record<string, Family> = {};
@@ -187,9 +203,9 @@ export function extractBranch(tree: TreeData, rootId: PersonId, mode: BranchMode
   );
   const families: Record<string, Family> = {};
   for (const f of Object.values(tree.families)) {
-    const partners = f.partners.filter((p) => ids.has(p));
+    const kept = f.partners.reduce((family, id) => (ids.has(id) ? family : familyWithoutPartner(family, id)), f);
     const children = f.children.filter((c) => ids.has(c.id));
-    if (partners.length + children.length >= 2) families[f.id] = { ...f, gedcom: undefined, partners, children };
+    if (kept.partners.length + children.length >= 2) families[f.id] = { ...kept, gedcom: undefined, children };
   }
   const now = new Date().toISOString();
   return cleanupFamilies({

@@ -37,9 +37,9 @@ export function NameVariantsField({ person, update }: { person: Person; update: 
     const lang = suggestLang(
       person.names,
       variants.map((v) => v.lang),
-      i18n.resolvedLanguage ?? 'ru',
+      i18n.resolvedLanguage ?? 'en',
     );
-    setVariants([...variants, autoVariant(person.names, lang)]);
+    setVariants([...variants, autoVariant(person.names, lang, i18n.resolvedLanguage)]);
   };
 
   // Можно ли для этого языка что-то перевести автоматически
@@ -57,11 +57,8 @@ export function NameVariantsField({ person, update }: { person: Person; update: 
       {variants.map((v, i) => (
         <div key={i} className="name-variant">
           <div className="name-variant-top">
-            <select
-              value={v.lang}
-              aria-label={t('person.variantLang')}
-              onChange={(e) => change(i, { lang: e.target.value })}
-            >
+            <select value={v.lang} aria-label={t('person.variantLang')} onChange={(e) => change(i, { lang: e.target.value })}>
+              {!NAME_LANGS.some((l) => l.code === v.lang) && <option value={v.lang}>{v.lang}</option>}
               {NAME_LANGS.filter((l) => l.code === v.lang || !variants.some((x) => x.lang === l.code)).map((l) => (
                 <option key={l.code} value={l.code}>
                   {l.label}
@@ -74,7 +71,7 @@ export function NameVariantsField({ person, update }: { person: Person; update: 
               disabled={!canAuto(v.lang)}
               title={t('person.variantAuto')}
               aria-label={t('person.variantAuto')}
-              onClick={() => change(i, autoVariant(person.names, v.lang))}
+              onClick={() => change(i, autoVariant(person.names, v.lang, i18n.resolvedLanguage))}
             >
               <WandSparkles size={16} strokeWidth={1.75} />
             </button>

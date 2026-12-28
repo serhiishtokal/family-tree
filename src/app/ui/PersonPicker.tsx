@@ -72,8 +72,9 @@ export function PersonPicker({
   // Отчество подставляется само (от имени отца или как у брата/сестры),
   // пока его не правили руками; меняется вместе с полом и выбором второго родителя.
   const fatherFor = (fam: string | undefined) => (defaults.fatherByFamily && fam !== undefined ? defaults.fatherByFamily[fam] : defaults.father);
+  const inferPatronymic = i18n.resolvedLanguage === 'ru' || i18n.resolvedLanguage === 'uz';
   const autoPatronymic = (s: Sex, fam: string | undefined) =>
-    patronymicFrom(fatherFor(fam), s) || (defaults.patronymic ? (genderPatronymic(defaults.patronymic, s) ?? '') : '');
+    !inferPatronymic ? '' : patronymicFrom(fatherFor(fam), s) || (defaults.patronymic ? (genderPatronymic(defaults.patronymic, s) ?? '') : '');
   const [patronymic, setPatronymicState] = useState(() => autoPatronymic(sex, family));
   const [patronymicTouched, setPatronymicTouched] = useState(false);
   const setPatronymic = (v: string) => {
@@ -86,7 +87,10 @@ export function PersonPicker({
   };
   const uzbek = i18n.resolvedLanguage === 'uz';
   const father = fatherFor(family);
-  const patronymicList = useMemo(() => patronymicSuggestions(tree, sex, { father, uzbek }), [tree, sex, father, uzbek]);
+  const patronymicList = useMemo(
+    () => patronymicSuggestions(tree, sex, { father, uzbek, recordedOnly: !inferPatronymic }),
+    [tree, sex, father, uzbek, inferPatronymic],
+  );
   // В английском интерфейсе отчество не принято — поле показываем, только если в древе оно уже где-то есть
   const showPatronymic = i18n.resolvedLanguage !== 'en' || !!patronymic || Object.values(tree.people).some((p) => p.names.patronymic);
   const listId = useId();

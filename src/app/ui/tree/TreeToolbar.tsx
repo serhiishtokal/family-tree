@@ -16,7 +16,7 @@ import {
   Users,
   type LucideProps,
 } from 'lucide-react';
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { descendantRoots, type DescendantRoot } from '../../model/generations';
 import { matchesQuery, sortKey } from '../../model/queries';
@@ -40,7 +40,17 @@ import { Avatar } from '../media';
 /** Значок «бабочки» (в наборе Lucide такого нет) — в том же стиле: контур 24×24 */
 function ButterflyIcon({ size = 24, strokeWidth = 2 }: LucideProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M12 8v10" />
       <path d="M12 9C10 5 4 3 3 6c-1 3 2 6 6 6-3 1-4 5-1 6 2 .5 4-2 4-5" />
       <path d="M12 9c2-4 8-6 9-3 1 3-2 6-6 6 3 1 4 5 1 6-2 .5-4-2-4-5" />
@@ -50,7 +60,8 @@ function ButterflyIcon({ size = 24, strokeWidth = 2 }: LucideProps) {
 
 const CHARTS = CHART_KINDS;
 const CHART_ICON: Record<ChartKind, (p: LucideProps) => React.ReactNode> = {
-  closeFamily:Users, singleTree:Network,
+  closeFamily: Users,
+  singleTree: Network,
   family: Users,
   ancestors: ArrowUpFromLine,
   descendants: ArrowDownFromLine,
@@ -252,10 +263,7 @@ function useDescRoot() {
   const focusId = useApp((s) => s.session?.focusId);
   const view = useView();
   const focus = tree && focusId && tree.people[focusId] ? focusId : tree?.rootPersonId;
-  const roots = useMemo(
-    () => (tree && focus ? descendantRoots(tree, focus) : { list: [] as DescendantRoot[], best: undefined }),
-    [tree, focus],
-  );
+  const roots = useMemo(() => (tree && focus ? descendantRoots(tree, focus) : { list: [] as DescendantRoot[], best: undefined }), [tree, focus]);
   const saved = view.artDescRoot?.focus === focus ? view.artDescRoot?.root : undefined;
   const chosen = saved && roots.list.some((r) => r.id === saved) ? saved : roots.best;
   return { focus, roots, chosen };
@@ -303,6 +311,31 @@ function PersonSearch() {
     [people, search],
   );
 
+  const searchBox = useRef<HTMLDivElement>(null);
+  const showing = open && query === search && !!query.trim();
+  useLayoutEffect(() => {
+    const box = searchBox.current;
+    const list = box?.querySelector<HTMLElement>('.search-results');
+    if (!box || !list || !showing) return;
+    const place = () => {
+      const rect = box.getBoundingClientRect();
+      const below = window.innerHeight - rect.bottom;
+      const above = rect.top;
+      const up = below < Math.min(370, list.scrollHeight + 16) && above > below;
+      list.style.top = up ? 'auto' : rect.bottom + 4 + 'px';
+      list.style.bottom = up ? window.innerHeight - rect.top + 4 + 'px' : 'auto';
+      list.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - list.offsetWidth - 8)) + 'px';
+      list.style.maxHeight = Math.min(360, Math.max(0, (up ? above : below) - 14)) + 'px';
+    };
+    place();
+    window.addEventListener('resize', place);
+    const toolbar = box.parentElement;
+    toolbar?.addEventListener('scroll', place);
+    return () => {
+      window.removeEventListener('resize', place);
+      toolbar?.removeEventListener('scroll', place);
+    };
+  }, [showing, results]);
   const pick = (id: string) => {
     setFocus(id);
     setQuery('');
@@ -310,7 +343,13 @@ function PersonSearch() {
   };
 
   return (
-    <div className="tree-search" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false)}}>
+    <div
+      ref={searchBox}
+      className="tree-search"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
       <Search className="search-icon" size={16} strokeWidth={1.75} aria-hidden="true" />
       <input
         type="search"
@@ -323,11 +362,11 @@ function PersonSearch() {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && query===search && results[0]) pick(results[0].id);
+          if (e.key === 'Enter' && query === search && results[0]) pick(results[0].id);
           if (e.key === 'Escape') setOpen(false);
         }}
       />
-      {open && query===search && query.trim() && (
+      {showing && (
         <ul className="search-results" role="listbox">
           {results.length === 0 && <li className="muted empty-small">{t('people.notFound')}</li>}
           {results.map((p) => (

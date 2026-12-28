@@ -4,12 +4,11 @@
 // Хранилища:
 //   trees     — рабочая копия каждого древа (последнее состояние), ключ — id древа
 //   snapshots — автокопии (последние 10 на древо)
-//   handles   — «ручка» файла на диске (Chrome/Edge), чтобы сохранять прямо в него после перезагрузки
 
 const DB_NAME = 'family-tree.v2.archives';
 const DB_VERSION = 1;
 
-export type StoreName = 'trees' | 'snapshots' | 'handles';
+export type StoreName = 'trees' | 'snapshots';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -34,7 +33,6 @@ export function openDb(): Promise<IDBDatabase> {
           const s = db.createObjectStore('snapshots', { keyPath: 'id', autoIncrement: true });
           s.createIndex('treeId', 'treeId');
         }
-        if (!db.objectStoreNames.contains('handles')) db.createObjectStore('handles');
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -65,10 +63,22 @@ export async function idbGetAllByIndex<T>(name: StoreName, index: string, value:
   return promisify((await store(name, 'readonly')).index(index).getAll(value)) as Promise<T[]>;
 }
 
-export async function idbPut(name: StoreName, value: unknown, key?: IDBValidKey): Promise<void> {
-  await promisify((await store(name, 'readwrite')).put(value, key));
+// A successful request can still be rolled back, for example when storage
+// runs out. Only a completed transaction is a durable recovery point.
+async function commit(name: StoreName, change: (store: IDBObjectStore) => void): Promise<void> {
+  const db = await openDb();
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(name, 'readwrite');
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error('Storage write aborted'));
+    change(tx.objectStore(name));
+  });
 }
 
-export async function idbDelete(name: StoreName, key: IDBValidKey): Promise<void> {
-  await promisify((await store(name, 'readwrite')).delete(key));
+export function idbPut(name: StoreName, value: unknown, key?: IDBValidKey): Promise<void> {
+  return commit(name, (store) => store.put(value, key));
+}
+
+export function idbDelete(name: StoreName, key: IDBValidKey): Promise<void> {
+  return commit(name, (store) => store.delete(key));
 }

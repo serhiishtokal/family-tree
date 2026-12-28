@@ -387,10 +387,11 @@ function PatronymicField({ person, onChange }: { person: Person; onChange: (v: s
   const tree = useApp((s) => s.session!.history.present.active);
   const listId = useId();
   const uzbek = i18n.resolvedLanguage === 'uz';
+  const recordedOnly = i18n.resolvedLanguage === 'uk' || i18n.resolvedLanguage === 'en';
   const options = useMemo(() => {
     const father = parentsOf(tree, person.id).find((p) => p.person.sex === 'M')?.person.names.given;
-    return patronymicSuggestions(tree, person.sex, { father, uzbek, exclude: person.id });
-  }, [tree, person.id, person.sex, uzbek]);
+    return patronymicSuggestions(tree, person.sex, { father, uzbek, recordedOnly, exclude: person.id });
+  }, [tree, person.id, person.sex, uzbek, recordedOnly]);
   return (
     <label className="field">
       <span>{t('person.patronymic')}</span>

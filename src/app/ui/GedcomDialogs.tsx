@@ -28,15 +28,17 @@ export function ImportReportDialog() {
       <ul className="report-list">
         <li>{t('gedcom.reportPeople', { count: report.people })}</li>
         <li>{t('gedcom.reportFamilies', { count: report.families })}</li>
+        {report.attachments > 0 && <li>{t('gedcom.reportAttachments', { count: report.attachments })}</li>}
         {report.photos > 0 && <li>{t('gedcom.reportPhotos', { count: report.photos })}</li>}
         <li className="muted small">
           {t('gedcom.reportFormat', { version: report.version, encoding: report.encoding.toUpperCase() })}
           {report.source && ` · ${report.source}`}
         </li>
       </ul>
-      {(report.photosMissing > 0 || report.photosFailed > 0 || report.datesAsText > 0 || report.badLines > 0) && (
+      {(report.filesMissing > 0 || report.photosMissing > 0 || report.photosFailed > 0 || report.datesAsText > 0 || report.badLines > 0) && (
         <div className="issues-box">
           <ul>
+            {report.filesMissing > 0 && <li>{t('gedcom.reportFilesMissing', { count: report.filesMissing })}</li>}
             {report.photosMissing > 0 && <li>{t('gedcom.reportPhotosMissing', { count: report.photosMissing })}</li>}
             {report.photosFailed > 0 && <li>{t('gedcom.reportPhotosFailed', { count: report.photosFailed })}</li>}
             {report.datesAsText > 0 && <li>{t('gedcom.reportDatesText', { count: report.datesAsText })}</li>}
@@ -74,7 +76,7 @@ export function ExportGedcomDialog({ onClose }: { onClose: () => void }) {
       includePhotos: includePhotos && photos > 0,
       appVersion: __APP_VERSION__,
     });
-    const name = fileNameFor(s.history.present.active.name).replace(/\.familytree$/, `.${out.extension}`);
+    const name = fileNameFor(out.fileStem).replace(/\.familytree$/, `.${out.extension}`);
     download(out.bytes, name);
     notify('gedcom.exported', { name });
     onClose();

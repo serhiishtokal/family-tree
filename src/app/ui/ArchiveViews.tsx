@@ -63,6 +63,7 @@ export function Records({ person }: { person: Person }) {
   const families = [...parentFamiliesOf(tree, person.id), ...unionsOf(tree, person.id)];
   const attach = async (files: File[]) => {
     if (!files.length) return;
+    const token = getState().session?.token;
     setBusy(true);
     try {
       const additions = files.map((f) => ({ name: f.name, id: randomId('file') }));
@@ -70,7 +71,7 @@ export function Records({ person }: { person: Person }) {
         files.map(async (f, i) => [additions[i].id, new Uint8Array(await f.arrayBuffer())] as const),
       );
       const active = getState().session?.history.present.active;
-      if (active?.id !== tree.id || !active.people[person.id]) return;
+      if (token !== getState().session?.token || active?.id !== tree.id || !active.people[person.id]) return;
       addMedia(Object.fromEntries(payloads));
       apply((tr) =>
         updatePerson(tr, person.id, (p) => ({ ...p, attachments: [...(p.attachments ?? []), ...additions] })),

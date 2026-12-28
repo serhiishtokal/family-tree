@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 // Модальное окно на встроенном элементе <dialog>: браузер сам держит фокус внутри
@@ -16,6 +16,7 @@ interface Props {
 export function Modal({ title, onClose, children, footer, wide }: Props) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
+  const heading = useId();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -31,6 +32,7 @@ export function Modal({ title, onClose, children, footer, wide }: Props) {
   return (
     <dialog
       ref={ref}
+      aria-labelledby={heading}
       className={wide ? 'modal modal-wide' : 'modal'}
       onCancel={(e) => {
         e.preventDefault();
@@ -38,7 +40,7 @@ export function Modal({ title, onClose, children, footer, wide }: Props) {
       }}
     >
       <div className="modal-header">
-        <h2>{title}</h2>
+        <h2 id={heading}>{title}</h2>
         <button type="button" className="icon-btn" onClick={onClose} aria-label={t('common.close')}>
           <X size={18} strokeWidth={1.75} />
         </button>
@@ -67,11 +69,16 @@ export function ConfirmDialog({ title, text, confirmLabel, danger, onConfirm, on
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose} data-autofocus={danger || undefined}>
             {t('common.cancel')}
           </button>
           {extra}
-          <button type="button" className={danger ? 'btn btn-danger' : 'btn btn-primary'} onClick={onConfirm} data-autofocus>
+          <button
+            type="button"
+            className={danger ? 'btn btn-danger' : 'btn btn-primary'}
+            onClick={onConfirm}
+            data-autofocus={!danger || undefined}
+          >
             {confirmLabel}
           </button>
         </>

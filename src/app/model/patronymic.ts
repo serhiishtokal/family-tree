@@ -98,18 +98,21 @@ export function genderPatronymic(patronymic: string, sex: Sex): string | null {
 export function patronymicSuggestions(
   tree: TreeData,
   sex: Sex,
-  opts: { father?: string; uzbek?: boolean; exclude?: PersonId } = {},
+  opts: { father?: string; uzbek?: boolean; recordedOnly?: boolean; exclude?: PersonId } = {},
 ): string[] {
   const sexes: Sex[] = sex === 'U' ? ['M', 'F'] : [sex];
-  const fromName = (name: string | undefined) =>
-    sexes.flatMap((s) => [patronymicFrom(name, s), opts.uzbek ? uzPatronymicFrom(name, s) : '']);
+  const fromName = (name: string | undefined) => sexes.flatMap((s) => [patronymicFrom(name, s), opts.uzbek ? uzPatronymicFrom(name, s) : '']);
 
-  const first = fromName(opts.father);
+  const first = opts.recordedOnly ? [] : fromName(opts.father);
   const rest: string[] = [];
   for (const p of Object.values(tree.people)) {
     if (p.id === opts.exclude) continue;
-    if (p.sex === 'M') rest.push(...fromName(p.names.given));
+    if (!opts.recordedOnly && p.sex === 'M') rest.push(...fromName(p.names.given));
     const own = p.names.patronymic?.trim();
+    if (own && opts.recordedOnly) {
+      if (sexes.includes(p.sex) || p.sex === 'U') rest.push(own);
+      continue;
+    }
     if (own) for (const s of sexes) rest.push(genderPatronymic(own, s) ?? (p.sex === s || p.sex === 'U' ? own : ''));
   }
 

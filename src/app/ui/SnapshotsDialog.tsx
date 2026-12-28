@@ -1,5 +1,5 @@
 import { Lock } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { decrypt, decryptWithKey } from '../file/crypto';
 import { deserializeArchive } from '../file/format';
@@ -18,48 +18,74 @@ export function SnapshotsDialog({ onClose }: { onClose: () => void }) {
   const [locked, setLocked] = useState<Snapshot | null>(null);
   const [password, setPassword] = useState('');
   const [wrong, setWrong] = useState(false);
-
-  useEffect(() => {
-    void listSnapshots(treeId).then(setItems, () => setItems([]));
-  }, [treeId]);
-
-  const applySnapshot = async (bytes: Uint8Array, snap: Snapshot) => {
-    const { archive, media } = await deserializeArchive(bytes);
-    addMedia(media);
-    // id древа оставляем текущим, чтобы копия не стала «другим» древом
-    applyArchive({...archive,id:treeId});
-    notify('snapshots.restored', { date: formatDateTime(snap.at, i18n.language) });
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const canceled = useRef(false);
+  const cancel = () => {
+    canceled.current = true;
     onClose();
   };
 
-  const restore = async (snap: Snapshot) => {
-    if (!snap.encrypted) return applySnapshot(snap.bytes, snap);
-    const key = getState().session?.key;
-    if (key) {
-      try {
-        return await applySnapshot(await decryptWithKey(snap.bytes, key), snap);
-      } catch {
-        // другой пароль — спросим ниже
-      }
-    }
-    setLocked(snap);
-    setPassword('');
-    setWrong(false);
-  };
+  useEffect(() => {
+    canceled.current = false;
+    void listSnapshots(treeId).then(setItems, () => setFailed(true));
+    return () => {
+      canceled.current = true;
+    };
+  }, [treeId]);
 
-  const unlock = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!locked || !password) return;
+  const restore = async (snap: Snapshot, pass?: string) => {
+    const session = getState().session;
+    if (!session || busy) return;
+    const valid = () => !canceled.current && getState().session?.token === session.token && getState().session?.revision === session.revision;
+    setBusy(true);
+    setFailed(false);
+    setWrong(false);
     try {
-      const { plain } = await decrypt(locked.bytes, password);
-      await applySnapshot(plain, locked);
+      let bytes = snap.bytes;
+      if (snap.encrypted) {
+        try {
+          if (pass) bytes = (await decrypt(bytes, pass)).plain;
+          else if (session.key) bytes = await decryptWithKey(bytes, session.key);
+          else {
+            setLocked(snap);
+            setPassword('');
+            return;
+          }
+        } catch {
+          setLocked(snap);
+          setWrong(!!pass);
+          if (!pass) setPassword('');
+          return;
+        }
+      }
+      const { archive, media } = await deserializeArchive(bytes);
+      if (!valid() || archive.id !== treeId) {
+        setFailed(true);
+        return;
+      }
+      addMedia(media);
+      applyArchive(archive);
+      notify('snapshots.restored', { date: formatDateTime(snap.at, i18n.language) });
+      onClose();
     } catch {
-      setWrong(true);
+      if (valid()) setFailed(true);
+    } finally {
+      setBusy(false);
     }
+  };
+  const unlock = (e: FormEvent) => {
+    e.preventDefault();
+    if (locked && password) void restore(locked, password);
   };
 
   return (
-    <Modal title={t('snapshots.title')} onClose={onClose}>
+    <Modal title={t('snapshots.title')} onClose={cancel}>
+      {failed && (
+        <p role="alert" className="error-text">
+          {t('errors.load.corrupt')}
+        </p>
+      )}
       <p className="muted small">{t('snapshots.text', { max: MAX_SNAPSHOTS })}</p>
       {items && items.length === 0 && <p>{t('snapshots.empty')}</p>}
       <ul className="rel-list">
@@ -67,10 +93,9 @@ export function SnapshotsDialog({ onClose }: { onClose: () => void }) {
           <li key={s.id} className="rel-row">
             <span className="grow">
               {s.encrypted && <Lock size={13} className="inline-icon" />}
-              {formatDateTime(s.at, i18n.language)}{' '}
-              <span className="muted small">· {t('welcome.people', { count: s.peopleCount })}</span>
+              {formatDateTime(s.at, i18n.language)} <span className="muted small">· {t('welcome.people', { count: s.peopleCount })}</span>
             </span>
-            <button type="button" className="btn btn-small" onClick={() => void restore(s)}>
+            <button type="button" className="btn btn-small" disabled={busy} onClick={() => void restore(s)}>
               {t('snapshots.restore')}
             </button>
           </li>
@@ -79,16 +104,10 @@ export function SnapshotsDialog({ onClose }: { onClose: () => void }) {
       {locked && (
         <form className="form confirm-inline" onSubmit={unlock}>
           <p>{t('snapshots.otherPassword')}</p>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            aria-label={t('password.password')}
-            autoFocus
-          />
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} aria-label={t('password.password')} autoFocus />
           {wrong && <p className="error-text">{t('unlock.wrong')}</p>}
           <div className="form-actions">
-            <button type="submit" className="btn btn-primary" disabled={!password}>
+            <button type="submit" className="btn btn-primary" disabled={!password || busy}>
               {t('snapshots.restore')}
             </button>
           </div>

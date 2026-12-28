@@ -36,7 +36,7 @@ export function PhotosSection({ person }: { person: Person }) {
 
   const addFiles = async (files: File[]) => {
     if (!files.length) return;
-    const activeId=getState().session?.history.present.active.id;
+    const target = getState().session;
     setBusy(true);
     const added: PersonPhoto[] = [];
     const media: Record<string, Uint8Array> = {};
@@ -49,8 +49,14 @@ export function PhotosSection({ person }: { person: Person }) {
         notify(`photos.errors.${e instanceof ImageError ? e.code : 'unsupported'}`, { name: f.name }, 'error');
       }
     }
-    const active=getState().session?.history.present.active;
-    if (added.length && active && active.id===activeId && active.people[id]) {
+    const active = getState().session?.history.present.active;
+    if (
+      added.length &&
+      active &&
+      target?.token === getState().session?.token &&
+      active.id === target?.history.present.active.id &&
+      active.people[id]
+    ) {
       addMedia(media);
       setPhotos((list) => [...list, ...added]);
       notify('photos.added', { count: added.length });
@@ -100,13 +106,7 @@ export function PhotosSection({ person }: { person: Person }) {
       />
 
       {viewing !== null && photos[viewing] && (
-        <PhotoViewer
-          person={person}
-          index={viewing}
-          onIndex={setViewing}
-          onClose={() => setViewing(null)}
-          setPhotos={setPhotos}
-        />
+        <PhotoViewer person={person} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)} setPhotos={setPhotos} />
       )}
     </section>
   );
@@ -159,12 +159,7 @@ function PhotoViewer({
             >
               <ChevronLeft size={22} />
             </button>
-            <button
-              type="button"
-              className="icon-btn photo-nav photo-next"
-              onClick={() => onIndex((index + 1) % photos.length)}
-              aria-label="→"
-            >
+            <button type="button" className="icon-btn photo-nav photo-next" onClick={() => onIndex((index + 1) % photos.length)} aria-label="→">
               <ChevronRight size={22} />
             </button>
           </>
@@ -178,18 +173,19 @@ function PhotoViewer({
             onChange={(e) => patch({ caption: e.target.value || undefined }, `${person.id}.photo.${photo.id}.caption`)}
           />
         </label>
-        <DateField
-          id={`photo-date-${photo.id}`}
-          label={t('photos.date')}
-          value={photo.date}
-          onCommit={(date) => patch({ date })}
-        />
+        <DateField id={`photo-date-${photo.id}`} label={t('photos.date')} value={photo.date} onCommit={(date) => patch({ date })} />
       </div>
       <div className="rel-actions">
-        <button type="button" className="btn btn-small" onClick={()=>{
-          const bytes=getState().session?.media[photo.id];
-          if(bytes)download(bytes,photo.name??photo.id+'.'+photo.mime.split('/')[1],photo.mime);
-        }}>{t('library.original')}</button>
+        <button
+          type="button"
+          className="btn btn-small"
+          onClick={() => {
+            const bytes = getState().session?.media[photo.id];
+            if (bytes) download(bytes, photo.name ?? photo.id + '.' + photo.mime.split('/')[1], photo.mime);
+          }}
+        >
+          {t('library.original')}
+        </button>
         {index > 0 ? (
           <button
             type="button"

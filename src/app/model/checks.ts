@@ -160,7 +160,9 @@ export function computeIssues(tree: TreeData): Issue[] {
     const name = `${p.names.given ?? ''}|${p.names.surname ?? ''}`.toLocaleLowerCase().replace(/ё/g, 'е');
     if (!p.names.given || !p.names.surname || y === undefined) continue;
     const k = `${name}|${y}`;
-    groups.set(k, [...(groups.get(k) ?? []), p]);
+    const group = groups.get(k);
+    if (group) group.push(p);
+    else groups.set(k, [p]);
   }
   for (const g of groups.values()) {
     for (let i = 1; i < g.length; i++) {
@@ -171,11 +173,12 @@ export function computeIssues(tree: TreeData): Issue[] {
   }
 
   // «Это не ошибка»: замечание скрыто, если его отметил любой из участников
-  const result = issues.filter(
-    (iss, i, arr) =>
-      arr.findIndex((x) => x.key === iss.key) === i &&
-      !iss.personIds.some((id) => tree.people[id]?.ignoredChecks?.includes(iss.key)),
-  );
+  const seen = new Set<string>();
+  const result = issues.filter((iss) => {
+    if (seen.has(iss.key)) return false;
+    seen.add(iss.key);
+    return !iss.personIds.some((id) => tree.people[id]?.ignoredChecks?.includes(iss.key));
+  });
   cache.set(tree, result);
   return result;
 }

@@ -52,7 +52,7 @@ export function StartScreen({ embedded, onConsume }: { embedded?: string; onCons
     if (file && !flow.busy && !creating) await flow.openFile(await readFile(file));
   };
 
-  const unsaved = (c: WorkingCopy) => !c.savedToFileAt || c.savedToFileAt < c.updatedAt;
+  const unsaved = (c: WorkingCopy) => !c.syncedWithFile;
 
   return (
     <main
@@ -136,10 +136,10 @@ export function StartScreen({ embedded, onConsume }: { embedded?: string; onCons
                   </div>
                 </div>
                 <div className="recent-actions">
-                  <button type="button" className="btn btn-primary" onClick={() => void flow.continueCopy(c)}>
+                  <button type="button" className="btn btn-primary" disabled={flow.busy} onClick={() => void flow.continueCopy(c)}>
                     {t('welcome.continue')}
                   </button>
-                  <button type="button" className="btn btn-ghost" onClick={() => setRemoving(c)}>
+                  <button type="button" className="btn btn-ghost" disabled={flow.busy} onClick={() => setRemoving(c)}>
                     {t('welcome.removeFromBrowser')}
                   </button>
                 </div>

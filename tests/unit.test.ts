@@ -8,9 +8,9 @@ import JSZip from 'jszip';
 import { newArchive } from '../src/app/model/archive';
 import { parseLines, pointer } from '../src/app/gedcom/lines';
 import { addTree, apply, closeSession, getState, openSession, redo, undo } from '../src/app/state/store';
-import { createTree, updatePerson, removePerson } from '../src/app/model/ops';
+import { createTree, updatePerson, removePerson, updateFamily } from '../src/app/model/ops';
 import { exportGedcom } from '../src/app/gedcom/export';
-import { extractBranch } from '../src/app/model/merge';
+import { extractBranch, mergePersonData } from '../src/app/model/merge';
 import { mergeTrees } from '../src/app/model/mergeTrees';
 import { prepareMedia } from '../src/app/model/mergeRecords';
 import { sourcesOf } from '../src/app/model/sources';
@@ -334,5 +334,94 @@ describe('native archives and exchange files', () => {
     await expect(deserializeArchive(await zip.generateAsync({ type: 'uint8array' }))).rejects.toMatchObject({
       code: 'corrupt',
     });
+  });
+});
+
+describe('GEDCOM exchange integrity', () => {
+  it('keeps a shared note referenced from a birth event', () => {
+    const tree = sample(
+      sampleGed
+        .replace('2 SOUR @S1@', '2 NOTE @N1@\n2 SOUR @S1@')
+        .replace('0 TRLR', '0 @N1@ NOTE Birth source\n0 TRLR'),
+    ).active;
+    const ged = exportGedcom(
+      tree,
+      {},
+      { appVersion: 'test', version: '5.5.1', hideLiving: false, includePhotos: false },
+    );
+    const text = new TextDecoder().decode(ged.bytes);
+    expect(text).toContain('2 NOTE @N1@');
+    expect(text).toContain('0 @N1@ NOTE Birth source');
+  });
+
+  it.each(['5.5.1', '7.0'] as const)(
+    'removes identifying titles and orphaned pointers in a redacted %s exchange file',
+    async (version) => {
+      const tree = sample(
+        sampleGed
+          .replace('1 BIRT', '1 DEAT Y\n1 BIRT')
+          .replace('1 NAME Taylor /Example/', '1 NAME Private /Example/'),
+      ).active;
+      tree.name = 'Private family';
+      const root = tree.people[tree.rootPersonId!];
+      root.photos = [{ id: 'photo1', mime: 'image/jpeg', w: 1, h: 1 }];
+      const file = exportGedcom(
+        tree,
+        { photo1: new Uint8Array([0, 5]) },
+        { appVersion: 'test', version, hideLiving: true, includePhotos: true },
+      );
+      expect(file.fileStem).not.toContain('Private');
+      const zip = await JSZip.loadAsync(file.bytes);
+      expect(Object.keys(zip.files).join()).not.toContain('Private');
+      const text = await zip.file(/\.ged$/)[0].async('string');
+      expect(text).not.toMatch(/Private|@S1@|Book/);
+      expect(text).toContain('Living /Example/');
+      expect(text).toContain('Jamie /Example/');
+      const { records } = parseLines(text);
+      const refs = new Set(records.map((r) => r.xref));
+      for (const [, value] of text.matchAll(/\d+ \w+ @([^@]+)@\r?$/gm)) expect(refs.has(value)).toBe(true);
+    },
+  );
+});
+
+describe('retaining intentional edits', () => {
+  it('does not reintroduce a deleted marriage note when exporting after reopening', async () => {
+    const archive = sample();
+    const id = Object.keys(archive.active.families)[0];
+    const edited = updateFamily(archive.active, id, (f) => ({ ...f, marriageNote: '' }));
+    const saved = await deserializeArchive(await serializeArchive({ ...archive, active: edited }, null, {}));
+    const ged = exportGedcom(
+      saved.archive.active,
+      {},
+      { appVersion: 'test', version: '5.5.1', hideLiving: false, includePhotos: false },
+    );
+    expect(new TextDecoder().decode(ged.bytes)).not.toContain('2 NOTE Example');
+  });
+  it('retains alternate names and distinct event notes when merging records', () => {
+    const tree = sample().active;
+    const [first, second] = Object.values(tree.people);
+    const merged = mergePersonData(
+      {
+        ...first,
+        names: { ...first.names, variants: [{ lang: 'en', given: 'Sample' }] },
+        events: [{ id: 'one', type: 'work', note: 'First source' }],
+      },
+      {
+        ...second,
+        names: {
+          ...second.names,
+          variants: [
+            { lang: 'uk', given: 'Приклад' },
+            { lang: 'en', surname: 'Example' },
+          ],
+        },
+        events: [{ id: 'two', type: 'work', note: 'Other source' }],
+      },
+    );
+    expect(merged.names.variants).toEqual([
+      { lang: 'en', given: 'Sample', surname: 'Example' },
+      { lang: 'uk', given: 'Приклад' },
+    ]);
+    expect(merged.events?.map((e) => e.note)).toEqual(['First source', 'Other source']);
   });
 });

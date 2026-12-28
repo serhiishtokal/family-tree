@@ -285,7 +285,8 @@ export function normalizeTree(raw: unknown): { tree: TreeData; warnings: LoadWar
         status: STATUSES.find((s) => s === value.status) ?? 'unknown',
         children,
       };
-      if (str(value.marriageNote)) family.marriageNote = String(value.marriageNote);
+      // An explicitly cleared note must continue to override the imported GEDCOM value.
+      if (typeof value.marriageNote==='string') family.marriageNote = value.marriageNote;
       const marriage = cleanEvent(value.marriage);
       if (marriage) family.marriage = marriage;
       const divorce = cleanEvent(value.divorce);

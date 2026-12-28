@@ -5,6 +5,7 @@ import { computeIssues, issuesOf, type Issue } from '../model/checks';
 import { updatePerson } from '../model/ops';
 import type { TreeData } from '../model/types';
 import { apply, select, setFocus, useApp } from '../state/store';
+import { getView, setView } from '../state/view';
 import { useNameOf } from './format';
 import { MergeDialog } from './MergeDialog';
 import { Modal } from './Modal';
@@ -93,6 +94,7 @@ export function IssuesDialog({ onClose }: { onClose: () => void }) {
                   onClick={() => {
                     setFocus(iss.personIds[0]!);
                     select(iss.personIds[0]!);
+                    if (['reports','sources','media'].includes(getView().mode)) setView({mode:'tree'});
                     onClose();
                   }}
                 >

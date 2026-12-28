@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatFuzzyDate, parseFuzzyDate } from '../model/dates';
 import type { FuzzyDate } from '../model/types';
@@ -20,15 +20,24 @@ export function DateField({
   const { t } = useTranslation();
   const locale = useDateLocale();
   const formatted = formatFuzzyDate(value, locale);
-  const [draft,setDraft]=useState<string>();
-  const text=draft??formatted;
+  const [draft, setDraft] = useState<string>();
+  const text = draft ?? formatted;
 
   const commit = () => {
-    if(draft===undefined)return;
+    if (draft === undefined) return;
     const parsed = parseFuzzyDate(text);
     if (JSON.stringify(parsed) !== JSON.stringify(value)) onCommit(parsed);
     setDraft(undefined);
   };
+
+  // A date is a local draft until blur or Enter. A tab refresh can precede both.
+  const pending = draft !== undefined && draft !== formatted;
+  useEffect(() => {
+    if (!pending) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [pending]);
 
   const notParsed = !!value?.text && !value.date;
 

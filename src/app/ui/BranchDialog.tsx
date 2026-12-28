@@ -42,7 +42,7 @@ export function BranchDialog({ personId, onClose }: { personId: PersonId; onClos
       download(await serializeArchive(newArchive(branch), null, s.media), file);
     } else {
       const out = exportGedcom(branch, s.media, { version: '5.5.1', hideLiving, includePhotos: false, appVersion: __APP_VERSION__ });
-      file = fileNameFor(name).replace(/\.familytree$/, `.${out.extension}`);
+      file = fileNameFor(out.fileStem).replace(/\.familytree$/, `.${out.extension}`);
       download(out.bytes, file);
     }
     notify('gedcom.exported', { name: file });

@@ -101,3 +101,24 @@ describe('сохранение', () => {
     expect(back.names.variants).toEqual([{ lang: 'uz', given: 'Ivan', patronymic: 'Petrovich', surname: 'Demidov' }]);
   });
 });
+
+describe('Ukrainian alternate names', () => {
+  it('offers Ukrainian for Latin names and English for Cyrillic names', () => {
+    expect(suggestLang({ given: 'Anna' }, [], 'en')).toBe('uk');
+    expect(suggestLang({ given: 'Олена' }, [], 'uk')).toBe('en');
+    expect(autoVariant({ given: 'Олексій', surname: 'Гнатюк' }, 'en')).toEqual({ lang: 'en', given: 'Oleksii', surname: 'Hnatiuk' });
+    expect(autoVariant({ given: 'Ганна' }, 'en', 'uk').given).toBe('Hanna');
+  });
+  it.each([
+    ['Єва', 'Yeva'],
+    ['Ірина', 'Iryna'],
+    ['Згурський', 'Zghurskyi'],
+    ['Юрій', 'Yurii'],
+    ['Їжак', 'Yizhak'],
+    ['Мар’яна', 'Mariana'],
+    ['Ґалаґан', 'Galagan'],
+    ['Сергійович', 'Serhiiovych'],
+  ])('suggests a Latin spelling for %s', (source, expected) => {
+    expect(transliterate(source, 'en', true)).toBe(expected);
+  });
+});

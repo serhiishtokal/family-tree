@@ -11,9 +11,13 @@ import {
   removePerson,
   unlinkChild,
   unlinkParent,
+  unlinkPartner,
+  setChildRelation,
+  updateFamily,
   updatePerson,
 } from './ops';
 import { childrenOf, isAncestor, isLiving, matchesQuery, parentsOf, siblingsOf, spousesOf } from './queries';
+import { extractBranch, mergePeople } from './merge';
 import type { TreeData } from './types';
 
 // Помощник: добавить людей по именам и вернуть их id
@@ -56,7 +60,11 @@ describe('операции с древом', () => {
     tree = linkParent(tree, ids.Сын!, ids.Отец!).tree;
     tree = linkParent(tree, ids.Сын!, ids.Мать!).tree;
     expect(Object.keys(tree.families)).toHaveLength(1);
-    expect(parentsOf(tree, ids.Сын!).map((p) => p.person.names.given).sort()).toEqual(['Мать', 'Отец']);
+    expect(
+      parentsOf(tree, ids.Сын!)
+        .map((p) => p.person.names.given)
+        .sort(),
+    ).toEqual(['Мать', 'Отец']);
   });
 
   it('третий родной родитель — ошибка, а приёмный — можно', () => {
@@ -144,7 +152,11 @@ describe('операции с древом', () => {
     let { tree, ids } = people(createTree('Т'), 'Мать', 'Отец', 'Дочь', 'Отчим');
     const single = linkChild(tree, ids.Мать!, ids.Дочь!);
     tree = addPartnerToFamily(single.tree, single.familyId, ids.Отец!);
-    expect(parentsOf(tree, ids.Дочь!).map((p) => p.person.names.given).sort()).toEqual(['Мать', 'Отец']);
+    expect(
+      parentsOf(tree, ids.Дочь!)
+        .map((p) => p.person.names.given)
+        .sort(),
+    ).toEqual(['Мать', 'Отец']);
     expectOpError(() => addPartnerToFamily(tree, single.familyId, ids.Отчим!), 'familyFull');
 
     // Вариант «уже пара»: мать и отец — супруги, дочь записана только к матери
@@ -172,7 +184,11 @@ describe('операции с древом', () => {
     tree = linkChild(tree, ids.Отец!, ids.Дочь!).tree;
     tree = unlinkParent(tree, ids.Сын!, ids.Отец!);
     expect(parentsOf(tree, ids.Сын!).map((p) => p.person.names.given)).toEqual(['Мать']);
-    expect(parentsOf(tree, ids.Дочь!).map((p) => p.person.names.given).sort()).toEqual(['Мать', 'Отец']);
+    expect(
+      parentsOf(tree, ids.Дочь!)
+        .map((p) => p.person.names.given)
+        .sort(),
+    ).toEqual(['Мать', 'Отец']);
     // Сын и дочь теперь единоутробные
     expect(siblingsOf(tree, ids.Сын!).half.map((p) => p.names.given)).toEqual(['Дочь']);
     // Убираем и мать — у сына родителей нет, лишних семей не остаётся
@@ -192,7 +208,11 @@ describe('операции с древом', () => {
     expect(parentsOf(tree, ids.Брат!).map((p) => p.person.names.given)).toEqual(['Мать']);
     // Третий ребёнок — в ту же семью
     tree = linkSibling(tree, ids.Брат!, ids.Сестра!).tree;
-    expect(siblingsOf(tree, ids.Я!).full.map((p) => p.names.given).sort()).toEqual(['Брат', 'Сестра']);
+    expect(
+      siblingsOf(tree, ids.Я!)
+        .full.map((p) => p.names.given)
+        .sort(),
+    ).toEqual(['Брат', 'Сестра']);
     expectOpError(() => linkSibling(tree, ids.Я!, ids.Сестра!), 'alreadyLinked');
     expectOpError(() => linkSibling(tree, ids.Я!, ids.Мать!), 'cycle');
   });
@@ -224,4 +244,72 @@ describe('поиск', () => {
     expect(matchesQuery(p, 'иванова')).toBe(true);
     expect(matchesQuery(p, 'сидорова')).toBe(false);
   });
+});
+
+describe('family integrity when reusing existing people', () => {
+  it('only the explicit shared-parent action can change a sibling group', () => {
+    const { tree, ids } = people(createTree('Sample'), 'A', 'B', 'C', 'D');
+    const siblings = linkSibling(tree, ids.A, ids.B).tree;
+    const couple = linkPartners(siblings, ids.C, ids.D);
+    expectOpError(() => linkChild(siblings, ids.C, ids.A), 'sharedFamily');
+    expectOpError(() => linkChild(couple.tree, ids.C, ids.A, { familyId: couple.familyId }), 'sharedFamily');
+    const withParent = linkParent(couple.tree, ids.A, ids.C).tree;
+    expect(parentsOf(withParent, ids.B).map((x) => x.person.id)).toEqual([ids.C]);
+    expectOpError(() => linkChild(withParent, ids.D, ids.A, { familyId: couple.familyId }), 'sharedFamily');
+    expect(siblingsOf(withParent, ids.A).full.map((p) => p.id)).toEqual([ids.B]);
+  });
+
+  it('does not infer parents through an unresolved sibling record', () => {
+    const { tree, ids } = people(createTree('Sample'), 'A', 'B', 'C');
+    const first = linkParent(tree, ids.A, ids.B).tree;
+    const uncertain = updatePerson(first, ids.C, (p) => ({ ...p, unresolvedParents: true }));
+    expectOpError(() => linkSibling(uncertain, ids.A, ids.C), 'chooseFamily');
+    expectOpError(() => linkSibling(uncertain, ids.C, ids.A), 'chooseFamily');
+  });
+
+  it('prevents a third parent through a change of relationship or a merge', () => {
+    const { tree, ids } = people(createTree('Sample'), 'A', 'B', 'C', 'D', 'E');
+    const first = linkParent(linkParent(tree, ids.A, ids.B).tree, ids.A, ids.C).tree;
+    const adopted = linkParent(first, ids.A, ids.D, 'adopted');
+    expectOpError(() => setChildRelation(adopted.tree, adopted.familyId, ids.A, 'birth'), 'tooManyParents');
+    const second = linkParent(first, ids.E, ids.D).tree;
+    expectOpError(() => mergePeople(second, ids.A, ids.E), 'tooManyParents');
+  });
+
+  it('never transfers marriage records to a replacement partner or an exported branch with one partner omitted', () => {
+    const { tree, ids } = people(createTree('Sample'), 'A', 'B', 'C', 'D');
+    const { tree: couple, familyId } = linkPartners(tree, ids.A, ids.B);
+    const original = updateFamily(linkChild(couple, ids.A, ids.C).tree, familyId, (f) => ({
+      ...f,
+      marriage: { place: 'Private' },
+      marriageNote: 'Original spouses',
+      divorce: { place: 'Private' },
+      gedcom: { record: { tag: 'FAM' } },
+    }));
+    for (const result of [
+      removePerson(original, ids.B),
+      unlinkPartner(original, familyId, ids.B),
+      extractBranch(original, ids.A, 'descendants', false, 'Public'),
+    ]) {
+      const group = result.families[familyId];
+      expect(group.status).toBe('unknown');
+      expect(group.marriage).toBeUndefined();
+      expect(group.divorce).toBeUndefined();
+      expect(group.marriageNote).toBeUndefined();
+      expect(group.gedcom).toBeUndefined();
+      expect(parentsOf(result, ids.C).map((p) => p.person.id)).toEqual([ids.A]);
+    }
+    const revised = addPartnerToFamily(removePerson(original, ids.B), familyId, ids.D);
+    expect(revised.families[familyId].marriageNote).toBeUndefined();
+    expect(original.families[familyId].marriageNote).toBe('Original spouses');
+  });
+});
+
+it('unlinks only the selected relationship when the same parent has two roles', () => {
+  const { tree, ids } = people(createTree('Sample'), 'A', 'B');
+  const birth = linkParent(tree, ids.A, ids.B);
+  const adopted = linkParent(birth.tree, ids.A, ids.B, 'adopted');
+  expectOpError(() => unlinkParent(adopted.tree, ids.A, ids.B), 'chooseFamily');
+  const changed = unlinkParent(adopted.tree, ids.A, ids.B, adopted.familyId);
+  expect(parentsOf(changed, ids.A).map((p) => p.relation)).toEqual(['birth']);
 });

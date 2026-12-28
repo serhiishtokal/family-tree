@@ -16,19 +16,17 @@ export interface ChildLink {
   relation: ChildRelation;
 }
 
-// Индекс «человек → его семьи». Строится один раз на каждую версию древа
-// (древо неизменяемое, поэтому кэш по самому объекту всегда верен).
-// Без индекса каждый вопрос перебирает все семьи — на 5000 людях схема тормозила бы.
+// Only a relationship edit changes this index. Reuse it across profile edits and their undo history.
 interface TreeIndex {
   unions: Map<PersonId, Family[]>;
   parentFamilies: Map<PersonId, Family[]>;
 }
 
-const indexCache = new WeakMap<TreeData, TreeIndex>();
+const indexCache = new WeakMap<TreeData['families'], TreeIndex>();
 const EMPTY: Family[] = [];
 
 function indexOf(tree: TreeData): TreeIndex {
-  let idx = indexCache.get(tree);
+  let idx = indexCache.get(tree.families);
   if (!idx) {
     idx = { unions: new Map(), parentFamilies: new Map() };
     const push = (map: Map<PersonId, Family[]>, id: PersonId, f: Family) => {
@@ -40,7 +38,7 @@ function indexOf(tree: TreeData): TreeIndex {
       for (const p of f.partners) push(idx.unions, p, f);
       for (const c of f.children) push(idx.parentFamilies, c.id, f);
     }
-    indexCache.set(tree, idx);
+    indexCache.set(tree.families, idx);
   }
   return idx;
 }
@@ -165,7 +163,10 @@ export function sortKey(person: Person): string {
   const n = person.names;
   // Разделитель — пробел: при сравнении строк он учитывается и идёт раньше букв
   // (невидимый символ U+0000 сравнение пропускает, и «Демидова Анна» оказывалась раньше «Демидов Алексей»)
-  return [n.surname, n.given, n.patronymic].map((s) => s ?? '').join(' ').toLocaleLowerCase();
+  return [n.surname, n.given, n.patronymic]
+    .map((s) => s ?? '')
+    .join(' ')
+    .toLocaleLowerCase();
 }
 
 /** Поиск по всем частям имени, без учёта регистра и «ё/е» */
@@ -176,6 +177,24 @@ export function matchesQuery(person: Person, query: string): boolean {
   const n = person.names;
   // Ищем и по именам на других языках: «Ivan» найдёт «Ивана»
   const variants = (n.variants ?? []).flatMap((v) => [v.given, v.patronymic, v.surname]);
-  const hay = norm([n.given, n.patronymic, n.surname, n.birthSurname, person.marriedName,person.gedcom?.xref,person.id,person.birth?.place,person.death?.place,approxYear(person.birth?.date),approxYear(person.death?.date),...(person.events??[]).map(e=>e.place), ...variants].filter(Boolean).join(' '));
+  const hay = norm(
+    [
+      n.given,
+      n.patronymic,
+      n.surname,
+      n.birthSurname,
+      person.marriedName,
+      person.gedcom?.xref,
+      person.id,
+      person.birth?.place,
+      person.death?.place,
+      approxYear(person.birth?.date),
+      approxYear(person.death?.date),
+      ...(person.events ?? []).map((e) => e.place),
+      ...variants,
+    ]
+      .filter(Boolean)
+      .join(' '),
+  );
   return words.every((w) => hay.includes(w));
 }

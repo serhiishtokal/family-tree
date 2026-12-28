@@ -39,6 +39,8 @@ export interface ImportReport {
   /** Фото, найденные в архиве / упомянутые, но отсутствующие */
   photos: number;
   photosMissing: number;
+  attachments: number;
+  filesMissing: number;
   /** Даты, сохранённые текстом (не удалось разобрать или другой календарь) */
   datesAsText: number;
   /** Незнакомые теги, сохранённые для экспорта: тег → сколько раз */
@@ -56,8 +58,8 @@ export interface PendingPhoto {
 export interface ImportResult {
   tree: TreeData;
   report: ImportReport;
-  /** Фото из GEDZIP — UI их сожмёт и добавит людям */
   photos: PendingPhoto[];
+  attachments: Pick<PendingPhoto, 'personId' | 'name' | 'bytes'>[];
 }
 
 export class GedcomError extends Error {
@@ -163,6 +165,8 @@ export function importGedcom(bytes: Uint8Array, fileName: string, zipFiles?: Rec
     families: 0,
     photos: 0,
     photosMissing: 0,
+    attachments: 0,
+    filesMissing: 0,
     datesAsText: 0,
     preserved: {},
     badLines: badLines.length,
@@ -202,6 +206,7 @@ export function importGedcom(bytes: Uint8Array, fileName: string, zipFiles?: Rec
   const people: Record<PersonId, Person> = {};
   const byXref = new Map<string, PersonId>();
   const pendingPhotos: PendingPhoto[] = [];
+  const attachments: ImportResult['attachments'] = [];
   const pedigree = new Map<string, ChildRelation>(); // «xrefЧеловека|xrefСемьи» → тип связи
 
   for (const r of records) {
@@ -329,8 +334,15 @@ export function importGedcom(bytes: Uint8Array, fileName: string, zipFiles?: Rec
       for (const file of children(obj, 'FILE')) {
         const path = file.value?.trim() ?? '';
         const form = (child(file, 'FORM')?.value ?? child(obj, 'FORM')?.value ?? path.split('.').pop() ?? '').toLowerCase();
-        if (!/jpe?g|png|webp|gif|bmp|avif|heic|tiff?|image\//.test(form)) continue;
+        if (!path) continue;
         const found = zipFiles ? findInZip(zipFiles, path) : undefined;
+        if (!/jpe?g|png|webp|gif|bmp|avif|heic|tiff?|image\//.test(form)) {
+          if (found) {
+            attachments.push({ personId: id, name: path, bytes: found });
+            report.attachments++;
+          } else report.filesMissing++;
+          continue;
+        }
         const caption = (child(file, 'TITL') ?? child(obj, 'TITL'))?.value?.trim();
         if (found) {
           pendingPhotos.push({ personId: id, bytes: found, name: path, caption: caption || undefined });
@@ -414,7 +426,7 @@ export function importGedcom(bytes: Uint8Array, fileName: string, zipFiles?: Rec
     // Свой тег Family Tree: статусы, которых нет в стандарте
     const customStatus = child(r, '_FAMILY_STATUS')?.value?.trim();
     if (customStatus === 'widowed' || customStatus === 'partners') family.status = customStatus;
-    const note = child(child(r, 'MARR'), 'NOTE')?.value;
+    const note=children(child(r,'MARR'),'NOTE').map(n=>notes.get(pointer(n.value)??'')??n.value).filter(Boolean).join('\n\n');
     if (note) family.marriageNote = note;
     if (marr.ev) family.marriage = marr.ev;
     if (div.ev) family.divorce = div.ev;
@@ -430,10 +442,19 @@ export function importGedcom(bytes: Uint8Array, fileName: string, zipFiles?: Rec
 
   // Незнакомые записи верхнего уровня (источники SOUR, хранилища REPO…) сохраняем
   const otherRecords = preserve(records.filter((r) => !KNOWN_RECORDS.has(r.tag)));
-  // Записи примечаний, на которые ссылаются не только люди (например, источники), тоже сохраняем
-  const keptNotes = records.filter(
-    (r) => (r.tag === 'NOTE' || r.tag === 'SNOTE') && r.xref && JSON.stringify(otherRecords).includes(`@${r.xref}@`),
-  );
+  // Person notes become editable text. Keep the original shared records
+  // still referenced by events, sources, families or other shared notes.
+  const refs = new Set<string>();
+  function collectRefs(node: GedNode) {
+    const ref = pointer(node.value);
+    if (ref) refs.add(ref);
+    node.children?.forEach(collectRefs);
+  }
+  for (const record of records) {
+    if (record.tag !== 'INDI') collectRefs(record);
+    else for (const n of record.children ?? []) if (n.tag !== 'NOTE' && n.tag !== 'SNOTE') collectRefs(n);
+  }
+  const keptNotes = records.filter((r) => (r.tag === 'NOTE' || r.tag === 'SNOTE') && r.xref && refs.has(r.xref));
 
   // Через normalizeTree — те же проверки, что и при открытии .familytree
   const { tree: normalized } = normalizeTree({
@@ -444,7 +465,7 @@ export function importGedcom(bytes: Uint8Array, fileName: string, zipFiles?: Rec
     header: head,
     gedcomRecords: [...otherRecords, ...keptNotes, ...objects.values(), ...dangling],
   });
-  return { tree: normalized, report, photos: pendingPhotos };
+  return { tree: normalized, report, photos: pendingPhotos, attachments };
 }
 
 /** Найти файл фото в архиве по пути из GEDCOM (разные слэши, регистр, только имя файла) */

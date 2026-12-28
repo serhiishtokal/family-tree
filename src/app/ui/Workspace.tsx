@@ -42,6 +42,7 @@ import {
   apply,
   closeSession,
   flush,
+  getState,
   hasUnsavedFileChanges,
   redo,
   saveStandalone,
@@ -91,6 +92,7 @@ type DialogName =
   | 'password'
   | 'snapshots'
   | 'close'
+  | 'discard'
   | 'issues'
   | 'kinship'
   | 'gedcom'
@@ -216,11 +218,25 @@ export function Workspace() {
 
   const autosaving = session.autosave && !!session.handle && session.handleWritable;
   const unsavedMinutes = session.unsavedSince ? Math.floor((now - session.unsavedSince) / 60_000) : 0;
-  const showReminder = session.localCopies && !autosaving && hasUnsavedFileChanges(session) && unsavedMinutes >= REMIND_AFTER_MIN;
+  const showReminder =
+    session.localCopies && !storageBroken && !autosaving && hasUnsavedFileChanges(session) && unsavedMinutes >= REMIND_AFTER_MIN;
 
   const close = async () => {
-    if (session.savingToFile) return;
-    await flush();
+    const pending = getState().session;
+    if (!pending || pending.savingToFile || pending.token !== session.token) return;
+    if (dialog !== 'discard') {
+      const saved = await flush();
+      const active = getState().session;
+      if (!active || active.token !== pending.token || active.savingToFile) return;
+      if (active.revision !== pending.revision) {
+        setDialog('close');
+        return;
+      }
+      if (!saved && hasUnsavedFileChanges(active)) {
+        setDialog('discard');
+        return;
+      }
+    }
     closeSession();
   };
 
@@ -370,7 +386,7 @@ export function Workspace() {
         onChange={async (e) => {
           const file = e.target.files?.[0];
           e.target.value = '';
-          if (file) await flow.importGedcomInput(await readFile(file));
+          if (file) await flow.importGedcomInput(await readFile(file), session.token);
         }}
       />
       {storageBroken && <div className="banner banner-warn">{t('banner.storageBroken')}</div>}
@@ -513,8 +529,7 @@ export function Workspace() {
           confirmLabel={t('library.enable')}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await enableRecovery();
-            setDialog('snapshots');
+            setDialog((await enableRecovery()) ? 'snapshots' : null);
           }}
         />
       )}
@@ -541,11 +556,13 @@ export function Workspace() {
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog === 'close' && (
+      {(dialog === 'close' || dialog === 'discard') && (
         <ConfirmDialog
+          key={dialog}
           title={t('close.title')}
-          text={t(session.localCopies ? 'close.unsaved' : 'library.temporary')}
-          confirmLabel={t('close.confirm')}
+          text={t(dialog === 'discard' ? 'close.failed' : session.localCopies ? 'close.unsaved' : 'library.temporary')}
+          confirmLabel={t(dialog === 'discard' || !session.localCopies ? 'close.discard' : 'close.confirm')}
+          danger={dialog === 'discard' || !session.localCopies}
           onClose={() => setDialog(null)}
           onConfirm={() => void close()}
           extra={
@@ -574,7 +591,7 @@ export function Workspace() {
 function SaveStatus({ session }: { session: Session }) {
   const { t } = useTranslation();
   const name = session.fileName ?? '';
-  const neverSaved = session.localCopies && session.fileRevision === -1 && !session.handle && !session.lastFileSaveAt;
+  const neverSaved = session.localCopies && session.browserRevision === session.revision && !session.fileName;
   let icon;
   let text: string;
   let hint: string;
@@ -601,7 +618,7 @@ function SaveStatus({ session }: { session: Session }) {
   } else {
     icon = <CircleExclamationPoint size={15} />;
     text = t('status.unsaved');
-    hint = t('status.unsavedHint', { name });
+    hint = t('status.unsavedHint');
     cls += ' status-warn';
   }
 

@@ -4,7 +4,7 @@ import { parentFamiliesOf, unionsOf, isLiving } from '../model/queries';
 import type { Family, GedNode, LifeEvent, Person, TreeData } from '../model/types';
 import { eventToGedcom, sortEvents } from '../model/events';
 import { toGedcomDate } from './dates';
-import { writeNodes } from './lines';
+import { pointer, writeNodes } from './lines';
 
 // Экспорт в GEDCOM 5.5.1 (максимальная совместимость: MyHeritage, Geni, Ancestry,
 // FamilySearch, Gramps) и 7.0 (новый стандарт). Кодировка — всегда UTF-8.
@@ -25,6 +25,7 @@ export interface ExportOptions {
 }
 
 export interface ExportResult {
+  fileStem: string;
   bytes: Uint8Array;
   extension: 'ged' | 'zip' | 'gdz';
   livingHidden: number;
@@ -55,10 +56,12 @@ export function exportGedcom(tree: TreeData, media: MediaStore, opts: ExportOpti
     used.add(x);
     ids.set(id, x);
   };
-  for (const p of people) assign(p.id, p.gedcom?.xref, 'I');
-  for (const f of Object.values(tree.families)) assign(f.id, f.gedcom?.xref, 'F');
+  for (const p of people) assign(p.id, hidden.has(p.id) ? undefined : p.gedcom?.xref, 'I');
+  for (const f of Object.values(tree.families)) assign(f.id, f.partners.some((id) => hidden.has(id)) ? undefined : f.gedcom?.xref, 'F');
 
-  const records: GedNode[] = [header(tree, opts)];
+  // A branch or archive title often contains a living person's full name.
+  const fileStem = opts.hideLiving ? 'Family Tree' : tree.name;
+  const records: GedNode[] = [header(fileStem, opts)];
   const files: Zippable = {};
   const objects: GedNode[] = [];
   let mediaIndex = 0;
@@ -86,7 +89,7 @@ export function exportGedcom(tree: TreeData, media: MediaStore, opts: ExportOpti
           tag: 'RESI',
           children: [...(p.address ? [{ tag: 'ADDR', value: p.address }] : []), ...(p.email ? [{ tag: 'EMAIL', value: p.email }] : [])],
         });
-      if (!opts.includePhotos) {
+      if (!opts.includePhotos && !hidden.size) {
         const original = p.gedcom?.record?.children?.filter((n) => n.tag === 'OBJE') ?? [];
         c.push(...original);
         for (const ph of p.photos ?? []) if (!ph.sourcePath) c.push({ tag: 'OBJE', children: [{ tag: 'FILE', value: ph.name ?? ph.id }] });
@@ -139,15 +142,16 @@ export function exportGedcom(tree: TreeData, media: MediaStore, opts: ExportOpti
   if (!hidden.size) records.push(...(tree.gedcomRecords ?? []).filter((r) => r.tag !== 'OBJE' || !opts.includePhotos));
   records.push({ tag: 'TRLR' });
 
-  const text = writeNodes(records, { allowConc: !v7, maxLine: v7 ? undefined : 255 }).join('\r\n') + '\r\n';
+  const text =
+    writeNodes(hidden.size ? withoutMissingLinks(records) : records, { allowConc: !v7, maxLine: v7 ? undefined : 255 }).join('\r\n') + '\r\n';
   // 7.0 требует UTF-8; метка BOM помогает старым Windows-программам понять кодировку 5.5.1
   const ged = strToU8((v7 ? '' : '﻿') + text);
 
   if (opts.includePhotos && Object.keys(files).length) {
-    const zip = zipSync({ ...files, [v7 ? 'gedcom.ged' : `${safeName(tree.name)}.ged`]: ged });
-    return { bytes: zip, extension: v7 ? 'gdz' : 'zip', livingHidden: hidden.size };
+    const zip = zipSync({ ...files, [v7 ? 'gedcom.ged' : `${safeName(fileStem)}.ged`]: ged });
+    return { fileStem, bytes: zip, extension: v7 ? 'gdz' : 'zip', livingHidden: hidden.size };
   }
-  return { bytes: ged, extension: 'ged', livingHidden: hidden.size };
+  return { fileStem, bytes: ged, extension: 'ged', livingHidden: hidden.size };
 }
 
 const safeName = (s: string) =>
@@ -156,7 +160,19 @@ const safeName = (s: string) =>
     .trim()
     .slice(0, 80) || 'tree';
 
-function header(tree: TreeData, opts: ExportOptions): GedNode {
+// Privacy filtering can remove the targets of citations and media pointers.
+function withoutMissingLinks(records: GedNode[]): GedNode[] {
+  const available = new Set(records.map((r) => r.xref).filter(Boolean));
+  const keep = (nodes: GedNode[]): GedNode[] =>
+    nodes.flatMap((node) => {
+      const ref = pointer(node.value);
+      if (ref && !available.has(ref)) return [];
+      return [node.children ? { ...node, children: keep(node.children) } : node];
+    });
+  return keep(records);
+}
+
+function header(title: string, opts: ExportOptions): GedNode {
   const now = new Date();
   const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   const date = `${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
@@ -171,12 +187,7 @@ function header(tree: TreeData, opts: ExportOptions): GedNode {
   if (opts.version === '7.0') {
     return {
       tag: 'HEAD',
-      children: [
-        { tag: 'GEDC', children: [{ tag: 'VERS', value: '7.0' }] },
-        sour,
-        { tag: 'DATE', value: date },
-        { tag: 'NOTE', value: tree.name },
-      ],
+      children: [{ tag: 'GEDC', children: [{ tag: 'VERS', value: '7.0' }] }, sour, { tag: 'DATE', value: date }, { tag: 'NOTE', value: title }],
     };
   }
   return {
@@ -192,7 +203,7 @@ function header(tree: TreeData, opts: ExportOptions): GedNode {
         ],
       },
       { tag: 'CHAR', value: 'UTF-8' },
-      { tag: 'NOTE', value: tree.name },
+      { tag: 'NOTE', value: title },
     ],
   };
 }

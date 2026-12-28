@@ -11,11 +11,12 @@ import type { ImportReport } from '../gedcom/import';
 import { fileNameFor, hasWritePermission, saveAs, writeToHandle } from '../file/io';
 import { OpError } from '../model/ops';
 import type { TreeData } from '../model/types';
-import { addSnapshot, isStorageAvailable, markSavedToFile, requestPersistence, saveFileHandle, saveWorkingCopy } from '../storage/local';
+import { addSnapshot, isStorageAvailable, requestPersistence, saveWorkingCopy } from '../storage/local';
 import { initHistory, pushHistory, redoHistory, undoHistory, type History } from './history';
 
 export type PersonTab = 'main' | 'relatives' | 'photos' | 'life' | 'records';
 export interface Session {
+  token: symbol;
   tab: PersonTab;
   saveError: boolean;
   autosave: boolean;
@@ -33,7 +34,7 @@ export interface Session {
   /** Есть ли сейчас право писать в файл без вопроса пользователю */
   handleWritable: boolean;
   savingToFile: boolean;
-  lastFileSaveAt?: string;
+  browserRevision?: number;
   /** Когда появились несохранённые в файл изменения (для напоминания) */
   unsavedSince?: number;
   /** Выбранный человек (открыта его карточка) */
@@ -79,6 +80,7 @@ function setState(next: Partial<AppState>): void {
   listeners.forEach((l) => l());
   const s = state.session;
   if (s && prevSession && s.revision !== prevSession.revision && s.history.present.id === prevSession.history.present.id) {
+    if (getHighlight()) setHighlight(null);
     scheduleAutosave();
   }
 }
@@ -122,15 +124,18 @@ export type OpenParams = ({ tree: TreeData } | { archive: FamilyArchive }) & {
   handle?: FileSystemFileHandle | null;
   /** true — содержимое совпадает с файлом на диске (только что открыли файл) */
   syncedWithFile: boolean;
-  lastFileSaveAt?: string;
 };
 
 export async function openSession(p: OpenParams): Promise<void> {
   const archive = 'archive' in p ? p.archive : newArchive(p.tree);
   const handle = p.handle ?? null;
   const handleWritable = handle ? await hasWritePermission(handle) : false;
+  // An earlier file read can finish after a different tree was opened.
+  if (state.session) return;
   setState({
+    storageBroken: false,
     session: {
+      token: Symbol(),
       history: initHistory(archive),
       navigation: newNavigation(),
       tab: 'main',
@@ -144,7 +149,6 @@ export async function openSession(p: OpenParams): Promise<void> {
       handle,
       handleWritable,
       savingToFile: false,
-      lastFileSaveAt: p.lastFileSaveAt,
       unsavedSince: p.syncedWithFile ? undefined : Date.now(),
       // Карточку сразу не открываем — сначала человек видит древо целиком
       selectedId: undefined,
@@ -153,7 +157,6 @@ export async function openSession(p: OpenParams): Promise<void> {
     },
   });
   lastSnapshotAt = 0;
-  if (handle && p.localCopies) void saveFileHandle(state.session!.history.present.id, handle);
   // Сразу сохраняем копию в браузер (и автокопию «как было при открытии»)
   await persistToBrowser();
 }
@@ -257,8 +260,9 @@ export async function enableRecovery() {
   if (!s) return;
   setSession({ localCopies: true });
   void requestPersistence();
-  await persistToBrowser();
-  if (s.handle) void saveFileHandle(s.history.present.id, s.handle);
+  const saved = await persistToBrowser();
+  if (!saved && state.session?.token === s.token) setSession({ localCopies: false });
+  return saved;
 }
 
 /** Добавить байты фото (сама ссылка на фото добавляется в древо через apply) */
@@ -282,7 +286,8 @@ export function setFocus(id: string): void {
   const current = currentVisit(s);
   const selectedId = fitsProfileBesideChart() ? id : undefined;
   if (!current || current.id === id) {
-    setSession({ focusId: id, selectedId });
+    setHighlight(null);
+    setSession({ focusId: id, selectedId, navigation: { ...s.navigation } });
     return;
   }
   setHighlight(null);
@@ -310,18 +315,23 @@ export function navigateFocus(direction: Direction) {
 // ─── Пароль ─────────────────────────────────────────────────────────────────
 
 export async function setPassword(password: string, hint?: string): Promise<void> {
-  const id = state.session?.history.present.id;
+  const token = state.session?.token;
   const key = await deriveKey(password, { hint });
   const s = state.session;
-  if (!s || s.history.present.id !== id) return;
+  if (!s || s.token !== token) return;
   // Файл на диске теперь устарел (он без пароля или со старым) — нужно пересохранить
-  setSession({ key, revision: s.revision + 1, unsavedSince: s.unsavedSince ?? Date.now() });
+  changeKey(s, key);
 }
 
 export function removePassword(): void {
   const s = state.session;
   if (!s) return;
-  setSession({ key: null, revision: s.revision + 1, unsavedSince: s.unsavedSince ?? Date.now() });
+  changeKey(s, null);
+}
+
+function changeKey(s: Session, key: EncryptionKey | null) {
+  const history = { ...s.history, lastKey: undefined, present: { ...s.history.present, updatedAt: new Date().toISOString() } };
+  setSession({ key, history, revision: s.revision + 1, unsavedSince: s.unsavedSince ?? Date.now() });
 }
 
 // ─── Сохранение ─────────────────────────────────────────────────────────────
@@ -335,7 +345,7 @@ let browserTimer: ReturnType<typeof setTimeout> | undefined;
 
 let lastSnapshotAt = 0;
 // Очереди, чтобы записи не накладывались друг на друга
-let browserQueue: Promise<void> = Promise.resolve();
+let browserQueue: Promise<boolean> = Promise.resolve(true);
 
 function scheduleAutosave(): void {
   clearTimeout(browserTimer);
@@ -344,13 +354,15 @@ function scheduleAutosave(): void {
   if (state.session?.autosave && state.session.handleWritable) fileTimer = setTimeout(() => void save(false, true), 1500);
 }
 
-function persistToBrowser(): Promise<void> {
+function persistToBrowser(): Promise<boolean> {
+  const requested = state.session;
+  if (!requested?.localCopies) return Promise.resolve(true);
   browserQueue = browserQueue.then(async () => {
     const s = state.session;
-    if (!s?.localCopies) return;
+    if (!s?.localCopies || requested.token !== s.token) return false;
     if (!(await isStorageAvailable())) {
-      if (!state.storageBroken) setState({ storageBroken: true });
-      return;
+      setState({ storageBroken: true });
+      return false;
     }
     const doc = s.history.present;
     const tree = doc.active;
@@ -361,14 +373,15 @@ function persistToBrowser(): Promise<void> {
         treeId: doc.id,
         name: tree.name,
         updatedAt: doc.updatedAt,
-        savedToFileAt: s.lastFileSaveAt,
+        syncedWithFile: !hasUnsavedFileChanges(s),
         fileName: s.fileName,
         encrypted: !!s.key,
         peopleCount,
         bytes,
       });
+      if (state.session?.token !== s.token) return false;
+      setState({ storageBroken: false, session: { ...state.session, browserRevision: s.revision } });
       if (Date.now() - lastSnapshotAt > SNAPSHOT_EVERY) {
-        lastSnapshotAt = Date.now();
         await addSnapshot({
           treeId: doc.id,
           at: new Date().toISOString(),
@@ -377,9 +390,12 @@ function persistToBrowser(): Promise<void> {
           encrypted: !!s.key,
           bytes,
         });
+        lastSnapshotAt = Date.now();
       }
+      return true;
     } catch {
-      if (!state.storageBroken) setState({ storageBroken: true });
+      if (state.session?.token === s.token) setState({ storageBroken: true });
+      return false;
     }
   });
   return browserQueue;
@@ -388,17 +404,19 @@ function persistToBrowser(): Promise<void> {
 function afterFileSaved(revision: number, fileName: string, handle: FileSystemFileHandle | null): void {
   const s = state.session;
   if (!s) return;
-  const at = new Date().toISOString();
   const upToDate = s.revision === revision;
   setSession({
     fileRevision: revision,
     fileName,
     handle,
     handleWritable: !!handle,
-    lastFileSaveAt: at,
     unsavedSince: upToDate ? undefined : s.unsavedSince,
   });
-  if (s.localCopies) void markSavedToFile(s.history.present.id, at, fileName);
+  // Queue a coherent snapshot. A newer edit may have arrived during the file write.
+  if (s.localCopies) {
+    clearTimeout(browserTimer);
+    void persistToBrowser();
+  }
 }
 
 // Serialize the revision captured at the click. Edits made during the write stay dirty.
@@ -417,15 +435,15 @@ async function save(asNew: boolean, automatic = false) {
       if (automatic) throw new Error('Permission required');
       result = await saveAs(serialize, s.fileName ?? fileNameFor(doc.active.name));
     }
-    if (!result || state.session?.history.present.id !== doc.id) return;
+    if (!result || state.session?.token !== s.token) return;
     afterFileSaved(s.revision, result.name, result.handle);
-    if (s.localCopies) void saveFileHandle(doc.id, result.handle);
     notify(result.handle ? 'save.saved' : 'save.downloaded', { name: result.name });
   } catch {
+    if (state.session?.token !== s.token) return;
     setSession({ saveError: true, autosave: false });
     notify('save.autosaveFailed', undefined, 'error');
   } finally {
-    if (state.session?.history.present.id === doc.id) {
+    if (state.session?.token === s.token) {
       setSession({ savingToFile: false });
       if (state.session?.autosave && state.session.revision !== s.revision) scheduleAutosave();
     }
@@ -454,9 +472,9 @@ export async function saveStandalone() {
 }
 
 /** Принудительно дописать всё в браузер (перед закрытием древа) */
-export async function flush(): Promise<void> {
+export async function flush(): Promise<boolean> {
   clearTimeout(browserTimer);
-  await persistToBrowser();
+  return persistToBrowser();
 }
 
 export function hasUnsavedFileChanges(s: Session | null = state.session): boolean {

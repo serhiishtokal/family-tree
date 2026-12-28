@@ -116,7 +116,10 @@ export function findMatches(base: TreeData, incoming: TreeData): MatchCandidate[
   const byGiven = new Map<string, Person[]>();
   for (const p of Object.values(base.people)) {
     const k = norm(p.names.given);
-    if (k) byGiven.set(k, [...(byGiven.get(k) ?? []), p]);
+    if (!k) continue;
+    const group = byGiven.get(k);
+    if (group) group.push(p);
+    else byGiven.set(k, [p]);
   }
   const pairs: MatchCandidate[] = [];
   for (const p of Object.values(incoming.people)) {
@@ -132,7 +135,8 @@ export function findMatches(base: TreeData, incoming: TreeData): MatchCandidate[
   const own = pairs.map((p) => p.score);
   for (let pass = 0; pass < 2; pass++) {
     const best = new Map<PersonId, PersonId>();
-    for (const p of [...pairs].sort((a, b) => b.score - a.score)) if (!best.has(p.incomingId) && p.score >= MATCH_THRESHOLD) best.set(p.incomingId, p.baseId);
+    for (const p of [...pairs].sort((a, b) => b.score - a.score))
+      if (!best.has(p.incomingId) && p.score >= MATCH_THRESHOLD) best.set(p.incomingId, p.baseId);
     pairs.forEach((p, i) => {
       let shared = 0;
       for (const r of relIn.get(p.incomingId) ?? []) {
@@ -173,7 +177,7 @@ export interface MergeTreesResult {
  * Остальные люди второго древа добавляются с новыми id.
  */
 export function mergeTrees(base: TreeData, incoming: TreeData, mapping: ReadonlyMap<PersonId, PersonId>): MergeTreesResult {
-  incoming=separateReferences(base,incoming);
+  incoming = separateReferences(base, incoming);
   const people: Record<PersonId, Person> = { ...base.people };
   const families: Record<string, Family> = { ...base.families };
   const idMap = new Map<PersonId, PersonId>();
@@ -200,11 +204,16 @@ export function mergeTrees(base: TreeData, incoming: TreeData, mapping: Readonly
   // Родители каждого человека — чтобы не допустить «сам себе предок» и третьего родителя
   const parentsOf = new Map<PersonId, Set<PersonId>>();
   const birthFamilies = new Map<PersonId, Set<string>>();
+  const parentsByRelation = new Map<string, Set<PersonId>>();
   const indexFamily = (f: Family) => {
     for (const c of f.children) {
       const set = parentsOf.get(c.id) ?? new Set();
       f.partners.forEach((p) => set.add(p));
       parentsOf.set(c.id, set);
+      const key = c.id + ':' + c.relation;
+      const group = parentsByRelation.get(key) ?? new Set<PersonId>();
+      for (const id of f.partners) group.add(id);
+      parentsByRelation.set(key, group);
       if (c.relation === 'birth') birthFamilies.set(c.id, (birthFamilies.get(c.id) ?? new Set()).add(f.id));
     }
   };
@@ -231,7 +240,9 @@ export function mergeTrees(base: TreeData, incoming: TreeData, mapping: Readonly
     // Тот же союз уже есть? Пара — по составу; один родитель — союз этого родителя без второго
     const key = [...partners].sort().join('|');
     let target = Object.values(families).find((x) =>
-      partners.length === 2 ? [...x.partners].sort().join('|') === key : partners.length === 1 && x.partners.length === 1 && x.partners[0] === partners[0],
+      partners.length === 2
+        ? [...x.partners].sort().join('|') === key
+        : partners.length === 1 && x.partners.length === 1 && x.partners[0] === partners[0],
     );
     if (!target) {
       if (partners.length === 0 && kids.length < 2) continue;
@@ -242,8 +253,8 @@ export function mergeTrees(base: TreeData, incoming: TreeData, mapping: Readonly
       // Союз уже есть: статус и даты первого древа главнее, пустое — дополняем
       target = {
         ...target,
-        gedcom:combineRecords(target.gedcom,f.gedcom),
-        marriageNote:target.marriageNote??f.marriageNote,
+        gedcom: combineRecords(target.gedcom, f.gedcom),
+        marriageNote: target.marriageNote ?? f.marriageNote,
         status: target.status === 'unknown' ? f.status : target.status,
         ...(!target.marriage && f.marriage && { marriage: f.marriage }),
         ...(!target.divorce && f.divorce && { divorce: f.divorce }),
@@ -259,7 +270,8 @@ export function mergeTrees(base: TreeData, incoming: TreeData, mapping: Readonly
       }
       // У ребёнка уже есть родная семья с другими родителями — второй родной не будет
       const otherBirth = [...(birthFamilies.get(c.id) ?? [])].filter((fid) => fid !== target!.id);
-      if (c.relation === 'birth' && otherBirth.length) {
+      const combined = new Set([...(parentsByRelation.get(c.id + ':' + c.relation) ?? []), ...target.partners]);
+      if ((c.relation === 'birth' && otherBirth.length) || combined.size > 2) {
         conflicts++;
         continue;
       }
@@ -270,7 +282,7 @@ export function mergeTrees(base: TreeData, incoming: TreeData, mapping: Readonly
     indexFamily(target);
   }
 
-  const gedcomRecords = [...(base.gedcomRecords ?? []), ...(incoming.gedcomRecords??[])];
+  const gedcomRecords = [...(base.gedcomRecords ?? []), ...(incoming.gedcomRecords ?? [])];
 
   const tree = cleanupFamilies({
     ...base,

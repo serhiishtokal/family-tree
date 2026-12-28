@@ -16,7 +16,7 @@ Family Tree is an offline genealogy editor in one HTML file. The editor, charts,
 4. Use the tree selector beside the tree name to switch trees or create another. Importing GEDCOM while an archive is open adds a tree. **Merge with another tree** offers a match preview and lets you choose which incoming tree to merge.
 5. Press **Save** or **Ctrl+S** and verify your saved copy before closing or refreshing. Use **Save as** for a separate backup.
 
-Choose English, Українська, Русский or O‘zbek on the welcome screen or in **Settings**. The app detects the browser language on first use and remembers your preference when storage is available. Switching languages leaves your records unchanged.
+Choose English, Українська, Русский or O‘zbek on the welcome screen or in **Settings**. The app detects the browser language on first use and remembers your preference when storage is available. Switching languages leaves your records unchanged. Add an alternate name in the profile to choose how a person appears in another language. Check suggested spellings against your records before saving.
 
 ## Find a tool
 
@@ -45,14 +45,14 @@ Right-click or long-press a card for person actions, including merging duplicate
 
 The browser may offer a file picker and direct writing. With a writable file, **More → Enable file autosave** turns on automatic saving. Otherwise each save starts a download. Check the browser’s download list for the latest file. Keep an independent backup outside the project folder.
 
-The native archive uses a versioned ZIP container with a `manifest.json` index, one JSON document per tree, and separate original media and attachments. It retains imported GEDCOM records for reference. Edited fields drive the charts and exports. GEDCOM exchange can omit application-specific details and attachments.
+The native archive uses a versioned ZIP container with a `manifest.json` index, one JSON document per tree, and separate original media and attachments. It retains imported GEDCOM records for reference. Edited fields drive the charts and exports. GEDZIP import keeps linked documents as profile attachments and reports missing files. GEDCOM exchange can omit application-specific details and attachments.
 
 ## Privacy and recovery
 
 - The application runs locally without a service account, analytics or a network backend. Only the empty application belongs in the repository or on a website.
 - **More → File password** protects subsequent native saves and standalone exports. Save after setting the password. A forgotten password cannot be recovered. Previous copies, branches, GEDCOM, calendar and printed exports are separate files.
-- **More → Browser recovery** is optional. It keeps a working copy and up to ten snapshots on this device. The browser may clear them. Tree names, counts and dates can remain visible. Earlier snapshots retain the protection they had when created. Remove saved browser copies on the welcome screen.
-- Review files before sharing. Photographs retain original metadata, including possible location information. Imported records can contain earlier values, contact details and information about other people. The living-person option for GEDCOM retains surnames and relationships. Free text can also identify people.
+- **More → Browser recovery** is optional. When you continue from a browser copy, the next save asks for a destination or starts a download. If recovery fails, save to a file before closing. It keeps a working copy and up to ten snapshots on this device. The browser may clear them. Tree names, counts and dates can remain visible. Earlier snapshots retain the protection they had when created. Remove saved browser copies on the welcome screen.
+- Review files before sharing. Photographs retain original metadata, including possible location information. Imported records can contain earlier values, contact details and information about other people. The living-person option for GEDCOM uses a neutral filename and retains surnames and relationships. When living people are hidden, shared source records and links to them are omitted. Free text can also identify people.
 
 ## Development
 

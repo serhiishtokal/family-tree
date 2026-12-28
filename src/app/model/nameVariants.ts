@@ -6,6 +6,7 @@ import type { NameVariant, Person, PersonNames } from './types';
 
 /** Языки вариантов имени: код и самоназвание (не переводится) */
 export const NAME_LANGS: { code: string; label: string }[] = [
+  { code:'uk',label:'Українська' },
   { code: 'ru', label: 'Русский' },
   { code: 'uz', label: 'Oʻzbekcha (lotin)' },
   { code: 'uz-Cyrl', label: 'Ўзбекча (кирилл)' },
@@ -34,7 +35,7 @@ export function namesIn(person: Person, lang: string | undefined): PersonNames {
   for (const f of NAME_FIELDS) {
     const main = person.names[f];
     if (v[f]) out[f] = v[f];
-    else if (main) out[f] = transliterate(main, v.lang) || main;
+    else if (main) out[f] = transliterate(main, v.lang, ukrainianNames(person.names)) || main;
   }
   return out;
 }
@@ -44,7 +45,7 @@ export const isEmptyVariant = (v: NameVariant) => !NAME_FIELDS.some((f) => v[f]?
 
 // ─── Транслитерация ──────────────────────────────────────────────────────────
 
-const CYR = /[а-яёўқғҳ]/i;
+const CYR = /[а-яієїґёўқғҳ]/i;
 const VOWELS_CYR = 'аеёиоуыэюяў';
 
 // Кириллица → узбекская латиница (официальная схема 1995 г.)
@@ -58,6 +59,45 @@ const TO_EN: Record<string, string> = {
   ...TO_UZ,
   ж: 'zh', х: 'kh', щ: 'shch', ъ: '', ы: 'y', ў: 'u', қ: 'q', ғ: 'gh', ҳ: 'h',
 };
+
+// Ukrainian Cabinet of Ministers, resolution 55. An English spelling is
+// only a suggestion; always keep the original spelling in the main fields.
+const UK_LATIN: Record<string, string> = {
+  ...TO_EN,
+  г: 'h',
+  ґ: 'g',
+  е: 'e',
+  є: 'ie',
+  и: 'y',
+  і: 'i',
+  ї: 'i',
+  й: 'i',
+  ю: 'iu',
+  я: 'ia',
+};
+const UK_INITIAL: Record<string, string> = { є: 'ye', ї: 'yi', й: 'y', ю: 'yu', я: 'ya' };
+
+function ukrainianNames(names: PersonNames, uiLang?: string) {
+  const name = NAME_FIELDS.map((key) => names[key]).join(' ');
+  return /[ієїґ]/i.test(name) || (uiLang === 'uk' && !/[ыэёъ]/i.test(name));
+}
+
+function ukrainianLatin(text: string) {
+  return text.replace(/[а-яієїґ]+(?:['’ʼ][а-яієїґ]+)*/giu, (word) => {
+    const upper = word.length > 1 && word === word.toUpperCase();
+    return [...word]
+      .map((letter, i) => {
+        const key = letter.toLowerCase();
+        if (/['’ʼ]/.test(key)) return '';
+        let part = UK_LATIN[key] ?? letter;
+        if (i === 0) part = UK_INITIAL[key] ?? part;
+        if (key === 'г' && word[i - 1]?.toLowerCase() === 'з') part = 'gh';
+        if (upper) return part.toUpperCase();
+        return letter === key || !part ? part : part[0].toUpperCase() + part.slice(1);
+      })
+      .join('');
+  });
+}
 
 function fromCyrillic(text: string, map: Record<string, string>): string {
   let out = '';
@@ -137,10 +177,11 @@ function toCyrillic(text: string, russian: boolean): string {
  * Перевести имя в письменность языка `lang`.
  * null — если для этой пары перевести нельзя (например, латиница → английский — оставляем как есть).
  */
-export function transliterate(text: string, lang: string): string | null {
+export function transliterate(text: string, lang: string, ukrainian = false): string | null {
   if (!text.trim()) return '';
   const cyr = CYR.test(text);
   if (cyr) {
+    if (lang === 'en' && (ukrainian || /[ієїґ]/i.test(text))) return ukrainianLatin(text);
     if (lang === 'uz') return fromCyrillic(text, TO_UZ);
     if (lang === 'en' || lang === 'tr' || lang === 'de') return fromCyrillic(text, TO_EN);
     return null;
@@ -151,11 +192,11 @@ export function transliterate(text: string, lang: string): string | null {
 }
 
 /** Вариант имени, заполненный транслитерацией основного (поля, которые не перевести, пустые) */
-export function autoVariant(names: PersonNames, lang: string): NameVariant {
+export function autoVariant(names: PersonNames, lang: string, uiLang?: string): NameVariant {
   const v: NameVariant = { lang };
   for (const f of NAME_FIELDS) {
     const src = names[f];
-    const t = src ? transliterate(src, lang) : null;
+    const t = src ? transliterate(src, lang, ukrainianNames(names, uiLang)) : null;
     if (t) v[f] = t;
   }
   return v;
@@ -164,6 +205,13 @@ export function autoVariant(names: PersonNames, lang: string): NameVariant {
 /** Каким языком удобнее всего начать новый вариант: кириллица → узбекская латиница, латиница → русский */
 export function suggestLang(names: PersonNames, used: string[], uiLang: string): string {
   const sample = [names.given, names.surname].filter(Boolean).join(' ');
-  const prefer = CYR.test(sample) ? [uiLang === 'ru' ? 'uz' : uiLang, 'uz', 'en'] : ['ru', 'uz-Cyrl', 'en'];
+  const prefer =
+    uiLang === 'uk' || uiLang === 'en'
+      ? CYR.test(sample)
+        ? ['en', 'uk']
+        : ['uk', 'en']
+      : CYR.test(sample)
+        ? [uiLang === 'ru' ? 'uz' : uiLang, 'uz', 'en']
+        : ['ru', 'uz-Cyrl', 'en'];
   return [...prefer, ...NAME_LANGS.map((l) => l.code)].find((c) => !used.includes(c)) ?? 'en';
 }

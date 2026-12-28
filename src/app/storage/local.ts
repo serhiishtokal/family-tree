@@ -10,8 +10,8 @@ export interface WorkingCopy {
   name: string;
   /** Время последнего изменения древа */
   updatedAt: string;
-  /** Когда последний раз сохраняли в файл */
-  savedToFileAt?: string;
+  /** Only true for the exact revision written to the file. */
+  syncedWithFile: boolean;
   fileName?: string;
   encrypted: boolean;
   peopleCount: number;
@@ -72,16 +72,10 @@ export async function saveWorkingCopy(copy: WorkingCopy): Promise<void> {
   await idbPut('trees', copy);
 }
 
-export async function markSavedToFile(treeId: string, at: string, fileName: string): Promise<void> {
-  const copy = await getWorkingCopy(treeId);
-  if (copy) await saveWorkingCopy({ ...copy, savedToFileAt: at, fileName });
-}
-
-/** Удалить из браузера всё про древо: копию, автокопии и связь с файлом */
+/** Удалить из браузера всё про древо: копию и автокопии */
 export async function deleteTreeFromBrowser(treeId: string): Promise<void> {
   if (!(await isStorageAvailable())) return;
   await idbDelete('trees', treeId);
-  await idbDelete('handles', treeId);
   for (const s of await idbGetAllByIndex<Snapshot>('snapshots', 'treeId', treeId)) {
     if (s.id !== undefined) await idbDelete('snapshots', s.id);
   }
@@ -100,24 +94,5 @@ export async function addSnapshot(snapshot: Omit<Snapshot, 'id'>): Promise<void>
   const all = await listSnapshots(snapshot.treeId);
   for (const old of all.slice(MAX_SNAPSHOTS)) {
     if (old.id !== undefined) await idbDelete('snapshots', old.id);
-  }
-}
-
-export async function saveFileHandle(treeId: string, handle: FileSystemFileHandle | null): Promise<void> {
-  if (!(await isStorageAvailable())) return;
-  try {
-    if (handle) await idbPut('handles', handle, treeId);
-    else await idbDelete('handles', treeId);
-  } catch {
-    // Некоторые браузеры не умеют хранить «ручки» файлов — тогда просто без автосохранения после перезагрузки
-  }
-}
-
-export async function getFileHandle(treeId: string): Promise<FileSystemFileHandle | undefined> {
-  if (!(await isStorageAvailable())) return undefined;
-  try {
-    return await idbGet<FileSystemFileHandle>('handles', treeId);
-  } catch {
-    return undefined;
   }
 }

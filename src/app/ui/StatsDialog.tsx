@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { computeStats } from '../model/stats';
 import type { PersonId } from '../model/types';
 import { select, setFocus, useApp } from '../state/store';
+import { getView, setView } from '../state/view';
 import { useNameOf } from './format';
 import { Modal } from './Modal';
 
@@ -20,6 +21,7 @@ export function StatsDialog({ onClose }: { onClose: () => void }) {
   const open = (id: PersonId) => {
     setFocus(id);
     select(id);
+    if (['reports','sources','media'].includes(getView().mode)) setView({mode:'tree'});
     onClose();
   };
   const personBtn = (id: PersonId, extra: string) => (

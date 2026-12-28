@@ -199,6 +199,11 @@
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
+.workspace-root > .tree-toolbar .search-results {
+  position: fixed;
+  right: auto;
+  overscroll-behavior: contain;
+}
 .menu-list,
 .popover {
   max-height: calc(100dvh - 82px);
@@ -480,7 +485,6 @@
   .workspace-root > .tree-toolbar .tree-search {
     width: 165px;
   }
-  .workspace-root > .tree-toolbar .search-results,
   .workspace-root > .tree-toolbar .popover {
     position: fixed;
     inset: 180px 10px auto 10px;
