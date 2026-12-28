@@ -325,9 +325,6 @@ export const en: EnDictionary = {
   load: {
     warnings: 'The file was opened, but some damaged data had to be fixed. Please check the tree.',
   },
-  demo: {
-    name: 'Example: the Demidov family (fictional)',
-  },
   view: {
     label: 'View',
     tree: 'Tree',

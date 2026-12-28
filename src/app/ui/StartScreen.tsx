@@ -3,7 +3,7 @@ import { FileUp, FolderOpen, Lock, Plus, Sparkles } from 'lucide-react';
 import { useEffect, useEffectEvent, useState, type DragEvent, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { readFile } from '../file/io';
-import { createDemoTree } from '../model/demo';
+import { createExample } from '../model/example';
 import { createTree } from '../model/ops';
 import { addTree, openSession } from '../state/store';
 import { deleteTreeFromBrowser, listWorkingCopies, type WorkingCopy } from '../storage/local';
@@ -110,7 +110,7 @@ export function StartScreen({ embedded, onConsume }: { embedded?: string; onCons
             type="button"
             className="btn btn-ghost"
             disabled={flow.busy}
-            onClick={() => void openSession({ tree: createDemoTree(t('demo.name')), key: null, syncedWithFile: false })}
+            onClick={() => void openSession({ tree: createExample(i18n.resolvedLanguage), key: null, syncedWithFile: false })}
           >
             <Sparkles size={16} /> {t('welcome.demo')}
           </button>

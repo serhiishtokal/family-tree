@@ -1,6 +1,6 @@
 import i18n, { setLanguage } from '../i18n';
 import { isLanguage } from '../i18n/detect';
-import { createDemoTree } from '../model/demo';
+import { createExample } from '../model/example';
 import { openSession, select } from '../state/store';
 import { setView } from '../state/view';
 import { parseDeepLink, type DeepLink } from './deeplinkParse';
@@ -23,7 +23,7 @@ export function applyDeepLinkSettings(): DeepLink {
 export async function openDeepLinkDemo(link: DeepLink): Promise<void> {
   if (!link.demo) return;
   history.replaceState(null, '', window.location.pathname + window.location.search);
-  const tree = createDemoTree(i18n.t('demo.name'));
+  const tree = createExample(i18n.resolvedLanguage);
   // Сессия появляется сразу, а запись копии в браузер идёт в фоне — карточку открываем, не дожидаясь её
   const opening = openSession({ tree, key: null, syncedWithFile: false });
   if (link.card && tree.rootPersonId) select(tree.rootPersonId);

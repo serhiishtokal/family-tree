@@ -321,9 +321,6 @@ export const uz: EnDictionary = {
   load: {
     warnings: 'Fayl ochildi, lekin ayrim buzilgan maʼlumotlarni tuzatishga to‘g‘ri keldi. Shajarani tekshirib chiqing.',
   },
-  demo: {
-    name: 'Namuna: Demidovlar oilasi (to‘qima)',
-  },
   view: {
     label: 'Ko‘rinish',
     tree: 'Shajara',

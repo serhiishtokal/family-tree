@@ -531,3 +531,63 @@ test('GEDZIP preserves an undecodable image as a downloadable attachment', async
   expect(file.name).toBe('unreadable.jpg');
   expect(file.bytes).toEqual(Buffer.from(original));
 });
+
+for (const sample of [
+  {
+    lang: 'en',
+    tree: 'The Kovalenko family (fictional)',
+    given: 'Oleksii',
+    surname: 'Kovalenko',
+    place: 'Vinnytsia',
+    work: 'Software developer',
+    city: 'Kyiv',
+  },
+  {
+    lang: 'uk',
+    tree: 'Родина Коваленків (вигадана)',
+    given: 'Олексій',
+    surname: 'Коваленко',
+    place: 'Вінниця',
+    work: 'Розробник програмного забезпечення',
+    city: 'Київ',
+  },
+]) {
+  test(
+    'the built-in family uses ' + sample.lang + ' in the chart, editable profile, events and saved file',
+    async ({ page: p }) => {
+      await p.locator('.welcome-language').selectOption(sample.lang);
+      await p.locator('.welcome .btn-ghost').click();
+      await expect(p.locator('.tree-name')).toHaveValue(sample.tree);
+      await expect(p.locator('.card.focus')).toContainText(sample.surname);
+      await p.locator('.card.focus').click();
+      await expect(p.locator('#field-given')).toHaveValue(sample.given);
+      await expect(p.locator('#field-birth-place')).toHaveValue(sample.place);
+      await tab(p, /Life|Життя/);
+      await expect(p.locator('.editor')).toContainText(sample.work);
+      const { archive } = await deserializeArchive((await save(p)).bytes);
+      const tree = archive.active;
+      const root = tree.people[tree.rootPersonId!];
+      expect(Object.keys(tree.people)).toHaveLength(32);
+      expect(Object.keys(tree.families)).toHaveLength(13);
+      expect(root.events).toContainEqual(
+        expect.objectContaining({ type: 'work', place: sample.city, title: sample.work }),
+      );
+      const data = JSON.stringify(tree);
+      expect(data).not.toMatch(/Демидов|Самарканд|Программист|Алексей/);
+      if (sample.lang === 'en') expect(data).not.toMatch(/\p{Script=Cyrillic}/u);
+      else expect(data).not.toMatch(/[ыёэъ]/iu);
+    },
+  );
+}
+test('example deep links choose Ukrainian or fall back to English', async ({ page: p }) => {
+  for (const [lang, given] of [
+    ['uk', 'Олексій'],
+    ['en', 'Oleksii'],
+    ['ru', 'Oleksii'],
+    ['uz', 'Oleksii'],
+  ]) {
+    await p.goto('about:blank');
+    await p.goto(app + '#demo&card&lang=' + lang);
+    await expect(p.locator('#field-given')).toHaveValue(given);
+  }
+});

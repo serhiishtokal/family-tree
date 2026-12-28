@@ -10,7 +10,7 @@ Family Tree is an offline genealogy editor in one HTML file. The editor, charts,
 
 ## Start with a tree
 
-1. Choose **Try an example** for fictional data, **Create a new tree** for an empty tree, or **Open a tree file**. You can also drop a file on the welcome screen.
+1. Choose **Try an example** to explore the fictional Kovalenko family. Select Українська on the welcome screen for the Ukrainian example. Other interface languages use the English example. You can also create a tree, open a file or drop it on the welcome screen.
 2. Select a card to edit the profile. Use the pencil for personal details, the camera for photographs and the plus button to add relatives. Use the **Family** tab to manage relationships and **Records** to attach documents or inspect imported records.
 3. Choose **Add father** or **Add mother** on a vertical card chart. Create a person or search for an **Existing person**. Review the list of affected siblings before confirming. Multiple families and unresolved references can make the correct role ambiguous. Check the **Family** tab before changing these links.
 4. Use the tree selector beside the tree name to switch trees or create another. Importing GEDCOM while an archive is open adds a tree. **Merge with another tree** offers a match preview and lets you choose which incoming tree to merge.
