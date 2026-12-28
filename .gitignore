@@ -1,14 +1,27 @@
-# Only application files belong in this repository. Keep personal exports elsewhere.
+# Explicitly allow application sources and synthetic tests only.
 *
 !/.gitignore
 !/.gitattributes
 !/README.md
 !/FamilyTree.html
-!/Source/
-!/Source/*.js
-!/Source/*.cjs
-!/Source/*.css
-!/Source/template.html
-!/Source/vendor/
-!/Source/vendor/jszip.min.js
-!/Source/vendor/*.LICENSE.txt
+!/package.json
+!/package-lock.json
+!/tsconfig.json
+!/.github/
+!/.github/workflows/
+!/.github/workflows/verify.yml
+!/scripts/
+!/scripts/*.mjs
+!/benchmarks/
+!/benchmarks/*.mjs
+!/tests/
+!/tests/**/
+!/tests/**/*.ts
+!/src/
+!/src/**/
+!/src/**/*.ts
+!/src/**/*.css
+!/src/index.html
+!/licenses/
+!/licenses/*.txt
+!/src/**/*.tsx

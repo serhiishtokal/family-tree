@@ -1,0 +1,61 @@
+.archiveReturn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--accent);
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 8px 10px;
+}
+.archiveReturn:hover {
+  background: var(--bg);
+}
+.archiveReturn:focus-visible {
+  outline: 2px solid var(--accent);
+}
+@media (max-width: 750px) {
+  .archiveReturn {
+    padding: 7px;
+  }
+  .archiveReturn span {
+    display: none;
+  }
+  .header-compact .brand {
+    display: flex;
+  }
+}
+#root[hidden],
+#app[hidden],
+#welcome[hidden] {
+  display: none !important;
+}
+.studio-transfer {
+  max-width: min(420px, 95vw);
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 50px #0003;
+}
+.studio-transfer::backdrop {
+  background: #102e2a59;
+}
+.studio-transfer h2 {
+  margin: 0 0 12px;
+  font-size: 1.25rem;
+}
+.studio-transfer p {
+  font-size: 0.94rem;
+}
+.transfer-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 18px;
+}

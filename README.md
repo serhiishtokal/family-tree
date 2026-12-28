@@ -1,45 +1,84 @@
 # Family Tree
 
-A family tree editor that runs offline in a single HTML file. Create a tree, link relatives, browse generations, and keep photos and documents with the people they describe.
+An offline family archive and genealogy editor in one HTML file. The application opens empty and runs locally in a modern browser. It includes a fictional family for trying the Studio tools.
 
-## Getting started
+[Download the application](./FamilyTree.html) by choosing **Download raw file** on GitHub, then double-click the downloaded file. No account, server or installation is required.
 
-1. Open [FamilyTree.html](./FamilyTree.html) on GitHub and choose **Download raw file**.
-2. Open the downloaded file in your browser. No installation or server is required.
-3. Choose **Create a tree**, **Open archive** for a `.familytree` file, or **Import GEDCOM** for a UTF-8 genealogy file.
-4. Choose **Export archive** after editing. Next time, open the latest downloaded archive.
+## Your first tree
 
-The app starts empty. Changes stay in the current tab until you export a copy.
+1. Choose **Open archive** to open a `.familytree` file or an earlier `.family.zip` backup. You can also create a tree or import a UTF-8 GEDCOM file.
+2. Select a person to edit their facts, link relatives or attach files under **Records**. The tree menu switches between trees. Search by name, ID, year or place.
+3. Choose **Studio** to explore the active tree, make a book or use the other tools below. On a small screen, use **File → Open Studio**.
+4. In Studio, choose **Archive → Apply to archive** to bring edits back. On mobile, use the back arrow. If a change would leave an attachment without its owner, the application adds the result as another tree and keeps the original.
+5. Choose **Export archive** in the archive editor and check the download. Reopen this latest file the next time you work.
 
-## Working with a tree
+## Studio
 
-- Select a person to see their facts, family, and records. Double-click to focus on their branch.
-- Search by name, ID, year, or place. Switch to **Entire tree** to explore all branches.
-- Choose **Add relative** to connect a new or existing person.
-- Under **Records**, choose **Attach files** to add documents or albums. Attached ZIP files stay intact.
-- Use the tree name menu to create or switch between trees.
+Open Studio from the welcome screen for a new tree, a fictional example, a saved Studio file or advanced GEDCOM import. From an open archive, Studio works on the active tree. Use the chart selector, the view tabs, the relationship tool and the **More** menu.
 
-## Saving and sharing
-
-| Option | Contents |
+| Area | Features |
 | --- | --- |
-| **Export archive** | All trees, original photos, and attachments in one `.familytree` file. |
-| **File → Save standalone HTML** | The app and all open trees, photos, and attachments together in one HTML file. |
-| **File → Export this tree** | The current tree in GEDCOM format with photo references. |
+| Charts | Family, ancestors, descendants, butterfly, fan, descendants circle, illustrated tree and whole tree. Rotate supported charts, color by sex, lineage or surname, change generations and use the minimap. |
+| Research | Relationship finder with path highlighting, duplicate detection and merging, tree merging, consistency checks, statistics and branch export. |
+| Records | Names in multiple languages, life events, approximate dates, photo cropping, adoption and foster links. |
+| Reports | Family book, ancestor and descendant numbering, name index, family timeline, historical events, calendar and recurring iCalendar export. |
+| Printing | Book and chart printing, tiled A4/A3 posters, single large sheets and PDF through the browser print dialog. |
+| Preferences | English, Russian and Uzbek Studio interface, five themes and system appearance. The archive editor uses English. |
+| Exchange | Studio supports GEDCOM 5.5.1 and 7.0, text encodings including Windows-1251 and ANSEL, and ZIP/GDZ photo packages. |
 
-The archive is a ZIP container. Its `manifest.json` index connects GEDCOM files in `trees/` with the original images in `photos/` and personal files in `attachments/`. Earlier `.family.zip` archives are supported.
+## Which file should I keep?
 
-**Keep personal exports outside the repository.** Archives and standalone copies contain readable personal information. Anyone with a copy can access the contents. The HTML app included in this repository contains no personal records.
+| Action | What you get |
+| --- | --- |
+| **Export archive** or Ctrl+S in the archive editor | A `.familytree` backup of **all trees**, original archive photos and attached files. |
+| **File → Save standalone HTML** | The application plus the complete archive. Treat this as a private file. |
+| **Save .kinmap** or Ctrl+S in Studio | A compatible single-tree Studio file with compressed photographs. Archive attachments and full-resolution originals stay in the archive. |
+| **Export this tree** in the archive editor | The active GEDCOM file with its original references. Media files are separate. |
+| **Export to GEDCOM** in Studio | A genealogy exchange file with options for hiding living people and including processed photos. Review before sharing. |
+
+The archive format uses a versioned ZIP container with a `manifest.json` index, GEDCOM records in `trees/`, images in `photos/` and binary attachments in `attachments/`. An attached ZIP stays intact. The optional password wraps the complete archive. The same password applies to standalone HTML exports. Older versions can read unprotected version 1 archives.
+
+The archive is the master copy. Studio uses a separate model. The adapter compares edited fields with a baseline and keeps unchanged original records and media links. Checks, display settings and working history can depend on the editor. Keep the original file, especially when importing or merging third-party trees.
+
+## Privacy and recovery
+
+- The application has no analytics or network backend. Keep backups outside the repository. Any person who can read an unprotected archive or standalone copy can access its contents.
+- **File → Archive password** protects subsequent archive and standalone exports. A Studio file has its own password setting. Earlier files, GEDCOM, calendar and printed exports stay unchanged. Lost passwords cannot be recovered.
+- The archive editor keeps edits in the tab until export. When opening a tree from the archive, Studio recovery copies are opt-in. Studio started independently keeps local working copies and up to ten snapshots per tree where browser storage is available. You can remove these from the Studio start screen. Tree names and basic recovery metadata can remain visible even for password-protected copies.
+- Browsers may clear local storage. Direct saving in Studio depends on file access support and permission. Other browsers download a new file. Export and verify a separate backup regularly.
+- Original photographs and attachments can contain metadata. Studio creates resized photo copies for its own file. Review any files you share.
 
 ## Development
 
-Edit the files under `Source/` and run these commands from the repository root with Node.js 22 or later.
+Use Node.js 22.18 or later and npm. Install Chromium for the automated browser tests.
 
 ```sh
-node Source/build.cjs
-node Source/test.cjs
+npm ci
+npx playwright install chromium --only-shell
+npm run verify
 ```
 
-The build produces the data-free `FamilyTree.html` file. The tests verify that it matches the source, has an empty data slot, and can round-trip a synthetic archive. No package installation is needed.
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Serve only the rebuilt application at http://127.0.0.1:4173. Refresh manually to avoid losing edits. |
+| `npm run build` | Type-check the project and create `dist/FamilyTree.html` plus the identical repository download. |
+| `npm test` | Build and run the Vitest suites. |
+| `npm run test:browser` | Test the built HTML directly from disk in offline Chromium. |
+| `npm run benchmark` | Time switching to the archive editor’s full-tree view on synthetic trees up to 10,000 people. |
 
-The bundled JSZip and pako license notices are in [Source/vendor](./Source/vendor).
+The benchmark reports the median of seven trials following two warm-ups. It includes layout, DOM creation and forced style calculation. It excludes screen painting, photo decoding and archive loading. Timing depends on hardware. The test checks that the full tree is available while limiting full profile cards to a buffered viewport.
+
+The build bundles strict TypeScript and CSS with esbuild, embeds a dedicated archive worker and checks the empty data slot. GitHub Actions verifies the download against the source, runs the test suites and benchmark, and attaches only the data-free HTML.
+
+| Directory | Responsibility |
+| --- | --- |
+| `src/core` | GEDCOM records, relationship indexes, editing and undo |
+| `src/formats` | Archive validation, worker and codecs |
+| `src/visualization`, `src/media`, `src/ui` | Archive layout, virtualized cards, previews and editor |
+| `src/integration` | Studio lifecycle, archive transfer and record reconciliation |
+| `src/studio` | TypeScript and React chart, editing, import, print, recovery and report tools |
+| `tests`, `benchmarks` | Offline acceptance checks and synthetic workloads |
+
+## Acknowledgments
+
+Studio adapts the MIT-licensed [KinMap project at revision b14df17](https://github.com/dark-knight-soul/KinMap/tree/b14df17fb38e4853f78ff1c5647e01fe62df373f), including its TypeScript modules, React components, styles, translations, fictional demo and tests. The integration uses a dedicated storage namespace, separate archive and Studio save actions, an adapter for preserving archive data and our single-file build. See the [KinMap license](./licenses/KinMap.LICENSE.txt). Third-party notices are included in the generated HTML.
