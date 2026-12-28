@@ -1,6 +1,6 @@
 {
   "name": "family-tree",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,10 +10,11 @@
     "dev": "node scripts/dev.mjs",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && node scripts/build.mjs",
-    "test": "node scripts/build.mjs && vitest run src/studio tests/unit.test.ts",
+    "test": "node scripts/build.mjs && vitest run src/app tests/unit.test.ts",
     "test:browser": "playwright test tests/browser",
     "benchmark": "node scripts/build.mjs && node benchmarks/run.mjs",
-    "verify": "npm run typecheck && npm test && npm run test:browser"
+    "lint": "eslint src --max-warnings=0",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run test:browser"
   },
   "dependencies": {
     "fflate": "0.8.3",
@@ -27,9 +28,12 @@
   "devDependencies": {
     "@playwright/test": "1.58.2",
     "@types/node": "22.18.0",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@typescript-eslint/parser": "8.79.0",
     "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
     "prettier": "3.8.1",
     "typescript": "5.9.3",
     "vite": "7.3.8",

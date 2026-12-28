@@ -5,7 +5,7 @@ import { compile } from './build.mjs';
 const server = createServer(async (req, res) => {
   if (req.url !== '/' || req.method !== 'GET') return res.writeHead(404).end();
   try {
-    const html = await compile();
+    const html = await compile(true);
     res.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'no-store' }).end(html);
   } catch (error) {
     console.error(error);

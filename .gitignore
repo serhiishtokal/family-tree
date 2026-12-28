@@ -7,6 +7,7 @@
 !/package.json
 !/package-lock.json
 !/tsconfig.json
+!/eslint.config.mjs
 !/.github/
 !/.github/workflows/
 !/.github/workflows/verify.yml
@@ -17,6 +18,7 @@
 !/tests/
 !/tests/**/
 !/tests/**/*.ts
+!/tests/browser/development.spec.mjs
 !/src/
 !/src/**/
 !/src/**/*.ts

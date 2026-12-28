@@ -1,0 +1,559 @@
+/* Shared shell for the editor and every view. */
+.mark,
+.tree-symbol {
+  display: grid;
+  place-items: center;
+  color: var(--accent-text);
+  background: var(--accent);
+  border-radius: 12px 12px 12px 3px;
+  height: 36px;
+  width: 36px;
+}
+.brand-name,
+.welcome h1,
+.collection h2,
+.editor-title h2 {
+  font-family: Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.03em;
+}
+.brand-name {
+  font-size: 1.45rem;
+}
+.main {
+  max-width: 100%;
+  padding: clamp(20px, 7vh, 80px) 20px 34px;
+  background: radial-gradient(color-mix(in srgb, var(--accent) 15%, transparent) 1px, transparent 1px) 0
+    0/19px 19px;
+}
+.welcome {
+  width: min(520px, 100%);
+  margin: 0 auto;
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface);
+  padding: 44px clamp(18px, 4vw, 48px) 28px;
+  text-align: center;
+  box-shadow: 0 12px 38px #123c2910;
+}
+.welcome-language {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  font-size: 13px;
+}
+.tree-symbol {
+  margin: 0 auto 20px;
+  width: 62px;
+  height: 62px;
+  border-radius: 20px 20px 20px 5px;
+}
+.tree-symbol svg {
+  width: 48px;
+}
+.mark svg {
+  width: 28px;
+  stroke-width: 4;
+}
+.card:focus-visible .card-bg,
+.quick-btn:focus-visible circle:not(.quick-hit),
+.parent-slots [role='button']:focus-visible rect {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.welcome h1 {
+  font-size: clamp(30px, 5vw, 41px);
+  font-weight: 500;
+  line-height: 1.14;
+  margin-bottom: 12px;
+}
+.welcome-text {
+  max-width: 380px;
+  margin: 0 auto 24px;
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+.welcome .actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+.welcome .btn-primary {
+  min-width: 220px;
+  justify-content: center;
+  min-height: 48px;
+}
+.welcome .hint {
+  font-size: 0.83rem;
+  margin: 0 0 14px;
+  max-width: 320px;
+}
+.welcome-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.welcome-tools .btn {
+  padding: 8px 12px;
+}
+.recent,
+.features {
+  max-width: 900px;
+  margin: 32px auto 0;
+}
+.features {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.feature {
+  background: var(--surface);
+  text-align: left;
+  padding: 16px;
+  border: 1px solid var(--border);
+}
+.feature h2 {
+  font-size: 0.9rem;
+}
+.feature p {
+  font-size: 0.83rem;
+}
+.workspace-root {
+  height: 100dvh;
+  min-width: 0;
+}
+.header-compact {
+  padding: 10px 18px;
+  gap: 14px;
+  flex-wrap: nowrap;
+}
+.header-compact .brand {
+  gap: 9px;
+  white-space: nowrap;
+}
+.header-compact .toolbar {
+  min-width: 0;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+.tree-selector {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--accent);
+}
+.tree-selector select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.tree-selector:focus-within {
+  outline: 2px solid var(--accent);
+}
+.identity {
+  display: grid;
+  min-width: 0;
+  max-width: 340px;
+  flex: 1;
+}
+.identity .tree-name {
+  width: 100%;
+  min-width: 0;
+  padding: 0 4px;
+  font-weight: 650;
+}
+.identity small {
+  font-size: 0.73rem;
+  padding-left: 5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toolbar-buttons {
+  margin-left: auto;
+}
+.navigation-tools {
+  display: flex;
+  gap: 4px;
+}
+.view-bar {
+  padding: 8px 18px;
+  gap: 8px;
+}
+.workspace-root > .tree-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 18px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.menu-list,
+.popover {
+  max-height: calc(100dvh - 82px);
+  overflow-y: auto;
+}
+.menu-list {
+  min-width: min(275px, 90vw);
+}
+.menu-item {
+  white-space: normal;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.tabs .tab {
+  font-size: 13px;
+  padding: 9px 10px;
+}
+.tab-panel {
+  min-width: 0;
+}
+.people-filters,
+.pagination {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.people-filters select {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.list-detail,
+.source-link small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.union-card .union-date {
+  display: grid;
+  gap: 10px;
+  max-width: none;
+}
+.card-tools g {
+  cursor: pointer;
+  color: var(--accent);
+}
+.card-tools circle {
+  fill: var(--surface);
+  stroke: var(--border);
+}
+.card-tools g:hover circle,
+.card-tools g:focus-visible circle {
+  stroke: currentColor;
+  fill: var(--card-focus);
+}
+.card-tools svg {
+  pointer-events: none;
+}
+.card-tools g:last-child circle {
+  stroke: var(--accent);
+}
+.collection {
+  flex: 1;
+  overflow: auto;
+  min-width: 0;
+  padding: 28px max(calc((100vw - 1060px) / 2), 22px) 56px;
+}
+.collection h2 {
+  font-size: 32px;
+  margin: 0 0 6px;
+}
+.collection-search {
+  width: min(420px, 100%);
+  margin: 10px 0 20px;
+  padding: 10px 14px;
+  font: inherit;
+  color: var(--text);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 12px;
+}
+.media-catalog,
+.report-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(285px, 100%), 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+.media-person,
+.source-card,
+.report-grid .menu-item {
+  padding: 18px 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.report-grid .menu-item {
+  min-height: 90px;
+  font-size: 1rem;
+  font-weight: 600;
+  gap: 14px;
+}
+.report-grid svg {
+  color: var(--accent);
+  width: 24px;
+  height: 24px;
+}
+.report-grid .menu-item:hover,
+.source-link:hover {
+  background: var(--hover);
+}
+.source-card {
+  margin-bottom: 12px;
+}
+.source-card summary,
+.raw summary,
+.records summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.source-card summary svg,
+.media-person svg {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.source-card p,
+.raw pre,
+.records p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.source-card small {
+  margin-left: 8px;
+  color: var(--muted);
+}
+.source-link,
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--border);
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.file-row span,
+.source-link span {
+  flex: 1;
+  min-width: 0;
+}
+.source-link {
+  cursor: pointer;
+  font: inherit;
+  background: transparent;
+  color: inherit;
+}
+.source-link svg,
+.file-row svg {
+  flex: none;
+}
+.source-link small {
+  margin: 0;
+}
+.media-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+.media-strip a {
+  position: relative;
+}
+.media-strip img {
+  display: block;
+  width: 92px;
+  height: 92px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.media-strip svg {
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  color: white;
+  background: #14352c99;
+  border-radius: 4px;
+  padding: 3px;
+  width: 20px;
+  height: 20px;
+}
+.raw,
+.records details {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.raw pre {
+  padding: 12px 14px;
+  line-height: 1.5;
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 12px;
+}
+@media (max-width: 1130px) {
+  .view-bar .seg-label {
+    display: none;
+  }
+  .view-bar .segmented .seg-label {
+    display: inline;
+  }
+  .view-bar .segmented button {
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 980px) {
+  .view-bar .segmented .seg-label {
+    display: none;
+  }
+  .features {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .header-compact .brand,
+  .brand-tagline {
+    display: none;
+  }
+  .header-compact {
+    gap: 3px;
+    padding: 7px 8px;
+  }
+  .header-compact .save-status {
+    flex: 0 0 auto;
+  }
+  .header-compact .identity small {
+    font-size: 10px;
+  }
+  .header-compact .toolbar {
+    gap: 3px;
+  }
+  .view-bar,
+  .workspace-root > .tree-toolbar {
+    padding: 6px 10px;
+    gap: 5px;
+  }
+  .view-bar .segmented {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+  .view-bar .segmented button {
+    padding: 6px 9px;
+    min-width: 32px;
+  }
+  .view-bar .view-bar-end {
+    margin-left: auto;
+  }
+  .view-bar .icon-btn {
+    width: 30px;
+  }
+  .workspace-root > .tree-toolbar {
+    max-height: 25dvh;
+    flex-wrap: nowrap;
+    overflow: auto;
+    min-height: 43px;
+  }
+  .workspace-root > .tree-toolbar > * {
+    flex-shrink: 0;
+  }
+  .workspace-root > .tree-toolbar .tree-search {
+    width: 165px;
+  }
+  .workspace-root > .tree-toolbar .search-results,
+  .workspace-root > .tree-toolbar .popover {
+    position: fixed;
+    inset: 180px 10px auto 10px;
+    max-width: calc(100vw - 20px);
+    max-height: 60dvh;
+  }
+  .menu-list {
+    position: fixed;
+    top: 56px;
+    right: 8px;
+    max-width: calc(100vw - 16px);
+  }
+  .collection {
+    padding: 22px 14px 50px;
+  }
+  .tabs .tab {
+    padding: 8px;
+  }
+}
+@media (max-width: 520px) {
+  .features {
+    grid-template-columns: 1fr;
+  }
+  .welcome {
+    padding-top: 62px;
+  }
+  .welcome-tools {
+    width: 100%;
+    flex-direction: column;
+  }
+  .welcome .actions,
+  .welcome .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .header-compact .toolbar-buttons {
+    gap: 1px;
+  }
+  .brand-name {
+    font-size: 1.3rem;
+  }
+  .navigation-tools {
+    margin-left: 0;
+  }
+  .identity small {
+    display: none;
+  }
+  .view-bar .segmented {
+    width: 100%;
+    justify-content: space-around;
+  }
+}
+@media print {
+  .card-tools {
+    display: none;
+  }
+}
+
+.classic-pair,
+.classic-knot {
+  stroke: var(--line-paternal);
+}
+.classic-joint,
+.classic-knot {
+  fill: var(--surface);
+}
+.workspace-root > .tree-toolbar .show-pop {
+  z-index: 15;
+}
+@media (max-width: 760px) {
+  .workspace-root > .tree-toolbar .show-pop {
+    position: fixed;
+    inset: 182px 10px auto 10px;
+    max-width: calc(100vw - 20px);
+  }
+}

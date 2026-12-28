@@ -1,4 +1,10 @@
-import type { Genealogy, Family } from '../core/gedcom';
+import type { TreeData } from '../app/model/types';
+import { CARD_W, CARD_H, type ChartLayout } from '../app/layout/types';
+interface Family {
+  id: string;
+  parents: string[];
+  kids: string[];
+}
 interface Group {
   ids: string[];
   x: number;
@@ -13,13 +19,28 @@ export interface Point {
   y: number;
   dx: number;
 }
-export type Diagram = ReturnType<typeof layout>;
-export const CW = 218,
-  CH = 100,
+const CW = CARD_W,
+  CH = CARD_H,
   PAIR = 42,
-  GAP = 22,
-  ROW = 196;
-export function layout(D: Genealogy, root: string, whole = false) {
+  GAP = 38,
+  ROW = 166;
+
+export function layout(tree: TreeData, root: string, whole = false): ChartLayout {
+  const D = {
+    people: Object.values(tree.people),
+    family: new Map<string, Family>(),
+    origin: new Map<string, string[]>(),
+    unions: new Map<string, string[]>(),
+  };
+  for (const id of Object.keys(tree.people)) {
+    D.origin.set(id, []);
+    D.unions.set(id, []);
+  }
+  for (const f of Object.values(tree.families)) {
+    D.family.set(f.id, { id: f.id, parents: f.partners, kids: f.children.map((c) => c.id) });
+    for (const id of f.partners) D.unions.get(id)!.push(f.id);
+    for (const c of f.children) D.origin.get(c.id)!.push(f.id);
+  }
   const fam = (id: string) => D.family.get(id)!;
   // Treat partners as one horizontal group. Children remain attached to
   // their own family, including when a parent has more than one partner.
@@ -274,7 +295,17 @@ export function layout(D: Genealogy, root: string, whole = false) {
   };
   const paths = Object.entries(strokes)
     .filter(([, parts]) => parts.length)
-    .map(([cls, parts]) => '<path class="' + cls + '" d="' + parts.join('') + '"/>')
-    .join('');
-  return { pos, paths, bounds };
+    .map(([cls, parts]) => ({ cls, d: parts.join('') }));
+  return {
+    cards: Array.from(pos, ([id, p]) => ({
+      key: id,
+      personId: id,
+      x: p.x - CW / 2,
+      y: p.y - CH / 2,
+      role: 'main',
+    })),
+    lines: [],
+    paths,
+    bounds: { minX: bounds.l, minY: bounds.t, maxX: bounds.r, maxY: bounds.b },
+  };
 }

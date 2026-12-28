@@ -6,14 +6,17 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (file) => readFileSync(resolve(root, file), 'utf8').replace(/\r\n/g, '\n');
 const slot = '<script id="data" type="application/octet-stream"></script>';
-async function bundle(entry) {
+async function bundle(entry, development = false) {
   const output = await build({
     absWorkingDir: root,
     entryPoints: [entry],
     bundle: true,
     format: 'iife',
     target: 'es2022',
-    define: { __APP_VERSION__: JSON.stringify(JSON.parse(read('package.json')).version) },
+    define: {
+      'process.env.NODE_ENV': JSON.stringify(development ? 'development' : 'production'),
+      __APP_VERSION__: JSON.stringify(JSON.parse(read('package.json')).version),
+    },
     write: false,
     minify: true,
     legalComments: 'inline',
@@ -24,17 +27,12 @@ async function bundle(entry) {
   if (/<\/script/i.test(script)) throw Error('Unsafe inline script terminator');
   return script;
 }
-export async function compile() {
-  const [app, worker, css, studio] = await Promise.all([
-    bundle('src/main.ts'),
+export async function compile(development = false) {
+  const [app, worker, css] = await Promise.all([
+    bundle('src/main.ts', development),
     bundle('src/formats/worker.ts'),
-    transform(read('src/style.css'), { loader: 'css', minify: true, target: 'es2022' }),
     transform(
-      read('src/studio/styles.css') +
-        '\n' +
-        read('src/studio/themes.css') +
-        '\n' +
-        read('src/integration/studio.css'),
+      read('src/app/styles.css') + '\n' + read('src/app/themes.css') + '\n' + read('src/app/workspace.css'),
       { loader: 'css', minify: true, target: 'es2022' },
     ),
   ]);
@@ -56,11 +54,12 @@ export async function compile() {
     )
     .join('\n');
   const html = read('src/index.html')
-    .replace('/*STUDIO_STYLE*/', () => studio.code)
     .replace('/*STYLE*/', () => css.code)
     .replace('/*ARCHIVE_WORKER*/', () => '/*\n' + notices + '\n*/\n' + worker)
     .replace('/*SCRIPT*/', () => app);
-  if (html.split(slot).length !== 2 || /<script[^>]+\bsrc\s*=|<link\b[^>]*href\s*=/i.test(html))
+  // React development diagnostics contain example link markup inside JS strings.
+  const markup = html.replace(/(<script\b[^>]*>)[\s\S]*?<\/script>/gi, '$1</script>');
+  if (html.split(slot).length !== 2 || /<script[^>]+\bsrc\s*=|<link\b[^>]*href\s*=/i.test(markup))
     throw Error('Expected one empty, self-contained application');
   return html;
 }

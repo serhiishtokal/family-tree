@@ -25,33 +25,35 @@ try {
   for (const n of [181, 1000, 5000, 10000]) {
     const page = await browser.newPage({ offline: true, viewport: { width: 1440, height: 900 } });
     await page.goto(pathToFileURL(resolve('dist/FamilyTree.html')).href);
-    await page.locator('#welcome [data-act="import"]').click();
     await page
-      .locator('#gedFile')
+      .locator('#import-file')
       .setInputFiles({ name: 'Trial.ged', mimeType: 'text/plain', buffer: genealogy(n) });
-    await page.locator('#form [type="submit"]').click();
-    await page.locator('#mapTools .counter').waitFor();
-    const measurements = await page.evaluate(() => {
-      const run = (mode) => {
+    await page.locator('dialog[open] .btn-primary').click();
+    await page.locator('.canvas-svg').waitFor();
+    const measurements = await page.evaluate(async () => {
+      const run = async (mode) => {
         const start = performance.now();
-        document.querySelector('#viewTools [data-id="' + mode + '"]').click();
-        document.querySelector('#paper').lastElementChild.getBoundingClientRect();
+        const picker = document.querySelector('.view-picker select');
+        picker.value = mode;
+        picker.dispatchEvent(new Event('change', { bubbles: true }));
+        await Promise.resolve();
+        document.querySelector('.canvas-svg').getBoundingClientRect();
         return performance.now() - start;
       };
       const samples = [];
       for (let i = -2; i < 7; i++) {
-        run('family');
-        const time = run('all');
+        await run('family');
+        const time = await run('all');
         if (i >= 0) samples.push(time);
       }
       return {
         medianMs: +samples.sort((a, b) => a - b)[3].toFixed(1),
         cards: document.querySelectorAll('.card').length,
-        people: parseInt(document.querySelector('#mapTools .counter').textContent),
+        people: parseInt(document.querySelector('.identity small').textContent),
       };
     });
     assert.equal(measurements.people, n);
-    assert(measurements.cards > 0 && measurements.cards < 100);
+    assert(measurements.cards > 0 && measurements.cards < 250);
     results.push(measurements);
     await page.close();
   }

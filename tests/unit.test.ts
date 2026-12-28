@@ -1,56 +1,48 @@
-import { availableParents } from '../src/core/parents';
-import { count, setArchiveLanguage, translateError } from '../src/core/language';
-import { parseFuzzyDate, formatFuzzyDate } from '../src/studio/model/dates';
-import { bloodTermUk } from '../src/studio/model/kinshipTerms';
+import { importGedcom } from '../src/app/gedcom/import';
+import { parentKinds } from '../src/app/model/parents';
+import { parseFuzzyDate, formatFuzzyDate } from '../src/app/model/dates';
+import { bloodTermUk } from '../src/app/model/kinshipTerms';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import JSZip from 'jszip';
-import { emptyLibrary, type Library } from '../src/core/library';
-import { parse, index, serialize, v, put } from '../src/core/gedcom';
-import {
-  state,
-  historyStack,
-  change,
-  editable,
-  undoChange,
-  flush,
-  switchTree,
-  openTree,
-  rec,
-} from '../src/core/session';
-import { read, write } from '../src/formats/archive';
+import { newArchive } from '../src/app/model/archive';
+import { parseLines, pointer } from '../src/app/gedcom/lines';
+import { addTree, apply, closeSession, getState, openSession, redo, undo } from '../src/app/state/store';
+import { createTree, updatePerson, removePerson } from '../src/app/model/ops';
+import { exportGedcom } from '../src/app/gedcom/export';
+import { extractBranch } from '../src/app/model/merge';
+import { mergeTrees } from '../src/app/model/mergeTrees';
+import { prepareMedia } from '../src/app/model/mergeRecords';
+import { sourcesOf } from '../src/app/model/sources';
 import { archiveName, archiveSuffix } from '../src/formats/names';
-import { project, toArchive } from '../src/integration/exchange';
+import { serializeArchive, deserializeArchive } from '../src/app/file/format';
 import { layout } from '../src/visualization/layout';
 
-function sample(): Library {
-  const ged = [
-    '0 HEAD',
-    '1 CHAR UTF-8',
-    '0 @I1@ INDI',
-    '1 NAME Jamie /Example/',
-    '2 _MARNM Test',
-    '1 FAMS @F1@',
-    '1 BIRT',
-    '2 DATE ABT 1975',
-    '2 SOUR @S1@',
-    '1 _CUSTOM Preserve',
-    '0 @I2@ INDI',
-    '1 NAME Taylor /Example/',
-    '1 FAMC @F1@',
-    '0 @F1@ FAM',
-    '1 WIFE @I1@',
-    '1 CHIL @I2@',
-    '1 MARR',
-    '2 NOTE Example',
-    '0 @S1@ SOUR',
-    '1 TITL Book',
-    '0 TRLR',
-  ].join('\r\n');
-  const db = emptyLibrary();
-  db.trees = [{ name: 'One', key: 'one', ged, attachments: [], home: 'I1' }];
-  db.active = 'one';
-  return db;
+const sampleGed = [
+  '0 HEAD',
+  '1 CHAR UTF-8',
+  '0 @I1@ INDI',
+  '1 NAME Jamie /Example/',
+  '2 _MARNM Test',
+  '1 FAMS @F1@',
+  '1 BIRT',
+  '2 DATE ABT 1975',
+  '2 SOUR @S1@',
+  '1 _CUSTOM Preserve',
+  '0 @I2@ INDI',
+  '1 NAME Taylor /Example/',
+  '1 FAMC @F1@',
+  '0 @F1@ FAM',
+  '1 WIFE @I1@',
+  '1 CHIL @I2@',
+  '1 MARR',
+  '2 NOTE Example',
+  '0 @S1@ SOUR',
+  '1 TITL Book',
+  '0 TRLR',
+].join('\r\n');
+function sample(ged = sampleGed) {
+  return newArchive(importGedcom(new TextEncoder().encode(ged), 'One.ged').tree);
 }
 describe('release', () => {
   it('ships one app with no archive or external resources', () => {
@@ -65,56 +57,70 @@ describe('release', () => {
     expect(text.includes('Copyright (c) 2026 KinMap contributors')).toBe(true);
     expect(/<script[^>]+\bsrc=|<link\b[^>]+href=/i.test(text)).toBe(false);
   });
-  it('accepts old extensions and international names', () => {
-    for (const name of [
-      'Example',
-      'Example.familytree',
-      'Example.FAMILYTREE',
-      'Example.zip',
-      'Example.family.zip',
-    ])
+  it('normalizes the native extension and preserves international names', () => {
+    for (const name of ['Example', 'Example.familytree', 'Example.FAMILYTREE'])
       expect(archiveName(name)).toBe('Example.familytree');
     expect(archiveName('Árbol.2026.familytree')).toBe('Árbol.2026.familytree');
-    expect(archiveSuffix.test('Example.familytree.txt')).toBe(false);
+    for (const suffix of ['.familytree.txt', '.family.zip', '.zip', '.kinmap'])
+      expect(archiveSuffix.test('Example' + suffix)).toBe(false);
   });
 });
 describe('archive', () => {
   it('round-trips two trees, same-name attachments and original images', async () => {
-    const db = sample();
-    const inside = new Uint8Array(
-      await new JSZip().file('note.txt', 'Sample').generateAsync({ type: 'uint8array' }),
-    );
-    db.trees[0].attachments = ['a', 'b'].map((key) => ({
-      key,
-      person: 'I1',
-      name: 'Álbum.zip',
-      bytes: inside,
+    const archive = sample();
+    const inside = await new JSZip().file('note.txt', 'Sample').generateAsync({ type: 'uint8array' });
+    const person = archive.active.people[archive.active.rootPersonId!];
+    person.attachments = ['file1', 'file2'].map((id) => ({ id, name: 'Álbum.zip' }));
+    const photo = { id: 'photo1', mime: 'image/jpeg', w: 1, h: 1 };
+    person.photos = [photo];
+    const other = sample().active;
+    other.people[other.rootPersonId!].photos = [{ ...photo, id: 'photo2' }];
+    archive.others = [other];
+    const image = new Uint8Array([0, 31, 255]);
+    const media = { photo1: image, photo2: image, file1: inside, file2: inside };
+    const packed = await serializeArchive(archive, null, media);
+    const loaded = await deserializeArchive(packed);
+    expect(loaded.archive).toEqual(archive);
+    expect(loaded.media).toEqual(media);
+    expect(loaded.media.photo1).toBe(loaded.media.photo2);
+    expect(loaded.media.file1).toBe(loaded.media.file2);
+    await expect(deserializeArchive(inside)).rejects.toMatchObject({ code: 'notArchive' });
+  });
+  it('rejects damaged archives and all other schema versions', async () => {
+    const archive = sample();
+    const zip = await JSZip.loadAsync(await serializeArchive(archive, null, {}));
+    const read = async () => deserializeArchive(await zip.generateAsync({ type: 'uint8array' }));
+    const path = 'trees/' + archive.active.id + '.json';
+    zip.file(path, JSON.stringify({ ...archive.active, version: 1 }));
+    await expect(read()).rejects.toMatchObject({ code: 'unsupportedVersion' });
+    zip.remove(path);
+    await expect(read()).rejects.toMatchObject({ code: 'corrupt' });
+    for (const version of [1, 900]) {
+      zip.file('manifest.json', JSON.stringify({ format: 'family-archive', version }));
+      await expect(read()).rejects.toMatchObject({ code: version === 1 ? 'unsupportedVersion' : 'tooNew' });
+    }
+  });
+  it('preserves genealogy and unknown tags when changing a name', async () => {
+    const archive = sample(),
+      media = {};
+    const tree = archive.active;
+    const updated = updatePerson(tree, tree.rootPersonId!, (p) => ({
+      ...p,
+      names: { ...p.names, given: 'New' },
     }));
-    db.trees.push({ ...db.trees[0], key: 'two', name: 'Two' });
-    db.binaries.image = { type: 'image/jpeg', bytes: new Uint8Array([0, 31, 255]) };
-    db.pics['test.jpg'] = 'image';
-    expect(await read(await write(db))).toEqual(db);
-    await expect(read(inside)).rejects.toThrow(/familytree/);
-  });
-  it('rejects a damaged archive or unsupported format', async () => {
-    const zip = await JSZip.loadAsync(await write(sample()));
-    zip.remove('trees/one.ged');
-    await expect(read(new Uint8Array(await zip.generateAsync({ type: 'uint8array' })))).rejects.toThrow(
-      /entry/,
+    const result = await deserializeArchive(
+      await serializeArchive({ ...archive, active: updated }, null, media),
     );
-    zip.file('manifest.json', '{"format":"family-archive","version":900}');
-    await expect(read(new Uint8Array(await zip.generateAsync({ type: 'uint8array' })))).rejects.toThrow(
-      /version/,
+    const saved = result.archive.active;
+    expect(sourcesOf(saved).get('S1')?.citations).toHaveLength(1);
+    const edited = new TextDecoder().decode(
+      exportGedcom(saved, media, {
+        appVersion: 'test',
+        version: '5.5.1',
+        hideLiving: false,
+        includePhotos: false,
+      }).bytes,
     );
-  });
-  it('preserves genealogy and unknown tags when changing a name in Studio', async () => {
-    const db = sample(),
-      source = db.trees[0];
-    const { tree, media, projection } = await project(source, db);
-    const updated = structuredClone(tree);
-    updated.people[updated.rootPersonId!].names.given = 'New';
-    const result = toArchive(db, updated, media, projection);
-    const edited = result.library.trees[0].ged;
     expect(edited).toContain('1 NAME New /Example/');
     for (const line of [
       '2 _MARNM Test',
@@ -124,54 +130,55 @@ describe('archive', () => {
       '2 NOTE Example',
     ])
       expect(edited).toContain(line);
-    expect(index(parse(edited)).missing).toBe(0);
-    expect(source.ged).toContain('Jamie');
+    const { records, badLines } = parseLines(edited);
+    expect(badLines).toEqual([]);
+    const ids = new Set(records.map((r) => r.xref));
+    for (const node of records.flatMap((r) => r.children ?? [])) {
+      if (pointer(node.value)) expect(ids.has(pointer(node.value))).toBe(true);
+    }
+    expect(tree.people[tree.rootPersonId!].names.given).toBe('Jamie');
   });
-  it('keeps the original tree when an edit would detach a document', async () => {
-    const db = sample(),
-      t = db.trees[0];
-    t.attachments = [{ person: 'I2', name: 'file', key: 'a', bytes: new Uint8Array([1]) }];
-    const { tree, media, projection } = await project(t, db);
-    const updated = structuredClone(tree);
-    delete updated.people[Object.keys(tree.people).find((k) => k !== tree.rootPersonId)!];
-    updated.families = {};
-    const result = toArchive(db, updated, media, projection);
-    expect(result.copy).toBe(true);
-    expect(result.library.trees).toHaveLength(2);
-    expect(result.library.trees[0].attachments).toEqual(t.attachments);
-    expect(result.library.trees[1].attachments).toHaveLength(0);
+  it('restores deleted attachments through undo', async () => {
+    const archive = sample(),
+      tree = archive.active,
+      media = { file1: new Uint8Array([1]) };
+    const id = Object.values(tree.people).find((p) => p.gedcom?.xref === 'I2')!.id;
+    tree.people[id].attachments = [{ name: 'file', id: 'file1' }];
+    await openSession({ archive, media, key: null, syncedWithFile: true });
+    apply((tr) => removePerson(tr, id));
+    expect(getState().session!.history.present.active.people[id]).toBeUndefined();
+    undo();
+    const doc = getState().session!.history.present;
+    const back = await deserializeArchive(await serializeArchive(doc, null, media));
+    expect(back.media[back.archive.active.people[id].attachments![0].id]).toEqual(new Uint8Array([1]));
+    expect(tree.people[id].attachments).toHaveLength(1);
+    closeSession();
   });
 });
 describe('records, edits and layout', () => {
-  it('rejects duplicate IDs and invalid levels', () => {
-    expect(() => parse('0 HEAD\n0 @I@ INDI\n0 @I@ INDI\n0 TRLR')).toThrow(/Duplicate/);
-    expect(() => parse('0 HEAD\n2 DATE 1980\n0 TRLR')).toThrow(/structure/);
+  it('rejects duplicate GEDCOM IDs and reports skipped levels', () => {
+    expect(() => sample(sampleGed.replace('I2@ INDI', 'I1@ INDI'))).toThrow('notGedcom');
+    expect(parseLines('0 HEAD\n2 DATE 1980\n0 TRLR').badLines).toEqual([2]);
   });
-  it('retains the original when an edit fails, shares unchanged nodes and can undo across trees', () => {
-    const db = sample();
-    historyStack.length = 0;
-    switchTree(db.active, db);
-    const original = rec('I1'),
-      unchanged = rec('I2');
-    expect(() =>
-      change(() => {
-        put(editable('I1'), 'SEX', 'F');
-        throw Error('cancel');
-      }),
-    ).toThrow('cancel');
-    expect(rec('I1')).toBe(original);
-    change(() => put(editable('I1'), 'SEX', 'F'), false);
-    expect(rec('I2')).toBe(unchanged);
-    expect(state.tree.ged).not.toContain('1 SEX F');
-    openTree({ ...db.trees[0], key: 'two' });
-    expect(undoChange()).toBe(true);
-    flush();
-    expect(state.tree.ged).toContain('1 SEX F');
-    expect(undoChange()).toBe(true);
-    expect(v(rec('I1'), 'SEX')).toBe('');
+  it('keeps a single undo and redo history across trees', async () => {
+    const archive = sample();
+    const tree = archive.active;
+    await openSession({ archive, key: null, syncedWithFile: true });
+    apply((tr) => updatePerson(tr, tr.rootPersonId!, (p) => ({ ...p, sex: 'F' })));
+    addTree(createTree('Two'));
+    const current = () => getState().session!.history.present;
+    expect(current().others[0].people[tree.rootPersonId!].sex).toBe('F');
+    undo();
+    expect(current().active.id).toBe(tree.id);
+    undo();
+    expect(current().active.people[tree.rootPersonId!].sex).toBe('U');
+    redo();
+    redo();
+    expect(current().active.name).toBe('Two');
+    closeSession();
   });
   it('lays out disconnected people, siblings and remarriages without card overlap', () => {
-    const rows = sample().trees[0].ged.replace(
+    const rows = sampleGed.replace(
       '0 TRLR',
       [
         '0 @I3@ INDI',
@@ -188,19 +195,20 @@ describe('records, edits and layout', () => {
         '0 TRLR',
       ].join('\n'),
     );
-    const D = index(parse(serialize(parse(rows))));
-    const { pos } = layout(D, 'I1', true);
-    expect(pos.size).toBe(6);
-    expect(pos.get('I2')!.y).toBeGreaterThan(pos.get('I1')!.y);
-    for (const p of pos.values())
-      for (const q of pos.values())
-        if (p !== q && p.y === q.y) expect(Math.abs(p.x - q.x)).toBeGreaterThanOrEqual(218);
+    const tree = importGedcom(new TextEncoder().encode(rows), 'sample.ged').tree;
+    const { cards } = layout(tree, tree.rootPersonId!, true);
+    expect(cards).toHaveLength(6);
+    expect(cards.filter((c) => c.y > cards[0].y).length).toBeGreaterThan(0);
+    for (const p of cards)
+      for (const q of cards)
+        if (p !== q && p.y === q.y) expect(Math.abs(p.x - q.x)).toBeGreaterThanOrEqual(180);
   });
 });
 
 describe('missing parents', () => {
-  const tree = (ged: string) => index(parse(ged));
-  const sampleGed = sample().trees[0].ged;
+  const tree = (ged: string) => importGedcom(new TextEncoder().encode(ged), 'sample.ged').tree;
+  const availableParents = (data: ReturnType<typeof tree>, xref: string) =>
+    parentKinds(data, Object.values(data.people).find((p) => p.gedcom?.xref === xref)!.id);
   it('distinguishes an empty family, one recorded role, and two parents', () => {
     const data = tree(sampleGed);
     expect(availableParents(data, 'I1')).toEqual(['father', 'mother']);
@@ -218,22 +226,6 @@ describe('missing parents', () => {
   });
 });
 describe('Ukrainian display', () => {
-  it('uses the correct forms for counts and preserves identifiers', () => {
-    setArchiveLanguage('uk');
-    try {
-      expect([1, 2, 5, 11, 21, 24].map((n) => count(n, 'person', 'people'))).toEqual([
-        '1 особа',
-        '2 особи',
-        '5 осіб',
-        '11 осіб',
-        '21 особа',
-        '24 особи',
-      ]);
-      expect(translateError('Duplicate record ID I23')).toBe('Повторюється номер запису I23');
-    } finally {
-      setArchiveLanguage('en');
-    }
-  });
   it('parses month names and round-trips fuzzy dates', () => {
     expect(parseFuzzyDate('12 березня 1950')).toEqual({ date: { y: 1950, m: 3, d: 12 } });
     for (const date of ['близько 1940', 'після 1980', 'до 1891', 'між 1901 і 1911']) {
@@ -245,5 +237,102 @@ describe('Ukrainian display', () => {
     expect(bloodTermUk(1, 0, 'F')).toBe('мати');
     expect(bloodTermUk(2, 2, 'M')).toBe('двоюрідний брат');
     expect(bloodTermUk(0, 3, 'F')).toBe('правнучка');
+  });
+});
+
+describe('archive integrity', () => {
+  it('keeps citations attached to the right source when two merged trees both use S1', async () => {
+    const first = sample();
+    const second = sample(sampleGed.replace('1 TITL Book', '1 TITL Register')).active;
+    const base = first.active;
+    const { tree } = mergeTrees(base, second, new Map([[second.rootPersonId!, base.rootPersonId!]]));
+    const buffer = await serializeArchive({ ...first, active: tree }, null, {});
+    const { archive } = await deserializeArchive(buffer);
+    const all = [...sourcesOf(archive.active).values()];
+    expect(all.map((s) => s.name)).toEqual(['Book', 'Register']);
+    for (const source of all) expect(source.citations.map((c) => c.personId)).toEqual([base.rootPersonId]);
+    expect([...sourcesOf(second).keys()]).toEqual(['S1']);
+    const ged = exportGedcom(
+      archive.active,
+      {},
+      { appVersion: 'test', version: '7.0', hideLiving: false, includePhotos: false },
+    );
+    expect(
+      [...sourcesOf(importGedcom(ged.bytes, 'export.ged').tree).values()].map((s) => s.citations.length),
+    ).toEqual([1, 1]);
+  });
+  it('separates colliding attachment IDs without corrupting existing bytes or importing unrelated files', async () => {
+    const archive = sample();
+    const tree = archive.active;
+    const id = tree.rootPersonId!;
+    tree.people[id].attachments = [{ name: 'file', id: 'file1' }];
+    const existing = { file1: new Uint8Array([1]) };
+    const incoming = { file1: new Uint8Array([2]), file2: new Uint8Array([3]) };
+    const result = prepareMedia(existing, tree, incoming);
+    const file = result.tree.people[id].attachments![0];
+    expect(file.id).not.toEqual('file1');
+    expect(Object.keys(result.media)).toEqual([file.id]);
+    expect(result.media[file.id]).toEqual(incoming.file1);
+    expect(existing.file1[0]).toBe(1);
+    expect(tree.people[id].attachments![0].id).toBe('file1');
+  });
+  it('removes imported family and person records, source material and attachments from a branch', async () => {
+    const archive = sample(sampleGed.replace('1 WIFE', '1 _CUSTOM OTHER_PERSON\n1 WIFE'));
+    archive.active.people[archive.active.rootPersonId!].attachments = [{ name: 'file', id: 'file1' }];
+    const branch = extractBranch(archive.active, archive.active.rootPersonId!, 'descendants', true, 'Branch');
+    expect(Object.keys(branch.families)).toHaveLength(1);
+    expect(JSON.stringify(branch)).not.toMatch(/OTHER_PERSON|gedcom|attachments|Book/);
+  });
+  it('keeps source records when a tree has no remaining people', async () => {
+    const archive = sample();
+    for (const id of Object.keys(archive.active.people)) archive.active = removePerson(archive.active, id);
+    const saved = await deserializeArchive(await serializeArchive(archive, null, {}));
+    expect(sourcesOf(saved.archive.active).get('S1')?.name).toBe('Book');
+  });
+  it('exports edited contacts once and still retains the original import record in the archive', async () => {
+    const tree = sample(
+      sampleGed.replace('1 BIRT', '1 EMAIL original@example.invalid\n1 RESI\n2 ADDR Original\n1 BIRT'),
+    ).active;
+    const person = tree.people[tree.rootPersonId!];
+    expect(person.address).toBe('Original');
+    const edited = updatePerson(tree, person.id, (p) => ({ ...p, address: 'Updated', email: undefined }));
+    const ged = exportGedcom(
+      edited,
+      {},
+      { appVersion: 'test', version: '5.5.1', hideLiving: false, includePhotos: false },
+    );
+    const text = new TextDecoder().decode(ged.bytes);
+    expect(text).not.toMatch(/Original|EMAIL/);
+    expect(text.match(/1 RESI/g)).toHaveLength(1);
+    expect(JSON.stringify(person.gedcom?.record)).toContain('Original');
+  });
+});
+
+describe('native archives and exchange files', () => {
+  it('rejects a previous encrypted file without requesting a password', async () => {
+    await expect(deserializeArchive(new TextEncoder().encode('KINMAP-ENC invalid'))).rejects.toMatchObject({
+      code: 'corrupt',
+    });
+  });
+  it('retains the baptism and burial events used to estimate a lifespan', () => {
+    const archive = sample(
+      '0 HEAD\n0 @I1@ INDI\n1 BAPM\n2 DATE 1910\n1 BURI\n2 PLAC Example\n2 DATE 1980\n0 TRLR',
+    );
+    const person = archive.active.people[archive.active.rootPersonId!];
+    expect(person.birth?.date?.q).toBe('before');
+    expect(person.death?.date?.q).toBe('before');
+    expect(person.events?.map((e) => e.type)).toEqual(['baptism', 'burial']);
+    expect(person.events?.[1].place).toBe('Example');
+  });
+  it('refuses to open an archive that silently drops a family member', async () => {
+    const archive = sample();
+    const zip = await JSZip.loadAsync(await serializeArchive(archive, null, {}));
+    const tree = archive.active;
+    const family = Object.values(tree.families)[0];
+    family.children.push({ ...family.children[0] });
+    zip.file('trees/' + tree.id + '.json', JSON.stringify(tree));
+    await expect(deserializeArchive(await zip.generateAsync({ type: 'uint8array' }))).rejects.toMatchObject({
+      code: 'corrupt',
+    });
   });
 });
