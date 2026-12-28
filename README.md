@@ -2,11 +2,11 @@
 
 An offline family archive and genealogy editor in one HTML file. The application opens empty and runs locally in a modern browser. It includes a fictional family for trying the Studio tools.
 
-[Download FamilyTree.html](https://github.com/serhiishtokal/family-tree/releases/latest/download/FamilyTree.html) and double-click the downloaded file. No account, server or installation is required. [Release history](https://github.com/serhiishtokal/family-tree/releases) includes earlier versions.
+[Open Family Tree in your browser](https://serhiishtokal.github.io/family-tree/) or [download FamilyTree.html](https://github.com/serhiishtokal/family-tree/releases/latest/download/FamilyTree.html) for offline use. Both open the same empty application. Your browser reads your archive locally. Use **Export archive** to save changes before refreshing or closing the tab. [Release history](https://github.com/serhiishtokal/family-tree/releases) includes earlier versions.
 
 Choose **English** or **Українська** on the welcome screen or use the language selector in the top bar. Studio has the same choices under **Settings**. The app detects the browser language on first use and remembers your selection where browser storage is available. Switching languages leaves the original names, notes and records unchanged.
 
-**Українською** — [завантажте один HTML-файл](https://github.com/serhiishtokal/family-tree/releases/latest/download/FamilyTree.html), відкрийте його в браузері й виберіть «Українська». Створіть дерево або відкрийте файл з розширенням `.familytree`. Щоб зберегти зміни, натисніть «Експортувати архів».
+**Українською** — [відкрийте програму в браузері](https://serhiishtokal.github.io/family-tree/) або [завантажте HTML-файл](https://github.com/serhiishtokal/family-tree/releases/latest/download/FamilyTree.html) для роботи без інтернету. Виберіть «Українська». Створіть дерево або відкрийте файл з розширенням `.familytree`. Щоб зберегти зміни, натисніть «Експортувати архів».
 
 ## Your first tree
 
@@ -92,6 +92,8 @@ The build bundles strict TypeScript and CSS with esbuild, embeds a dedicated arc
 ## Releases
 
 Update the version in the package manifest and lockfile, rebuild, and commit the tested application with the sources. Push an annotated Git tag matching the version, such as `v1.1.0`. Write the release notes in the tag annotation. After verification, the tag workflow publishes the tracked `FamilyTree.html` file from that commit as the only application asset. GitHub also provides source code archives. Ordinary branches and pull requests only run verification.
+
+After a successful release, the workflow downloads the latest `FamilyTree.html` asset and checks that it matches the verified application byte for byte. Only this file is deployed to GitHub Pages as `index.html`. The `github-pages` deployment environment allows the `main` branch and `v*` tags. To republish without creating another release, run **Verify offline editor** on `main` with **Republish the latest release to GitHub Pages from main** selected. The same file comparison applies.
 
 Before switching to a new version, export any changes from the open tab. Open the new application and load your latest archive. Keep a separate copy of the previous backup.
 

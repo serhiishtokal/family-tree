@@ -3,6 +3,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_pages:
+        description: Republish the latest release to GitHub Pages from main
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,3 +59,37 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" FamilyTree.html --verify-tag \
             --title "Family Tree $GITHUB_REF_NAME" --notes-from-tag
+
+  pages:
+    needs: [verify, release]
+    # Manual runs skip the release job and can only redeploy existing release bytes.
+    if: >-
+      ${{ !cancelled() && needs.verify.result == 'success' &&
+          (needs.release.result == 'success' ||
+           (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_pages)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency: github-pages
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Match the latest release to the verified empty app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir _site
+          gh release download --pattern FamilyTree.html --output _site/index.html
+          cmp FamilyTree.html _site/index.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
