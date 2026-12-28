@@ -1,0 +1,14 @@
+# Only application files belong in this repository. Keep personal exports elsewhere.
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/FamilyTree.html
+!/Source/
+!/Source/*.js
+!/Source/*.cjs
+!/Source/*.css
+!/Source/template.html
+!/Source/vendor/
+!/Source/vendor/jszip.min.js
+!/Source/vendor/*.LICENSE.txt
