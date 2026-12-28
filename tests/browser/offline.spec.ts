@@ -591,3 +591,182 @@ test('example deep links choose Ukrainian or fall back to English', async ({ pag
     await expect(p.locator('#field-given')).toHaveValue(given);
   }
 });
+
+const focusControls = (p: Page) => ({
+  back: p.locator('.navigation-tools').getByRole('button', { name: 'Back', exact: true }),
+  forward: p.locator('.navigation-tools').getByRole('button', { name: 'Forward', exact: true }),
+  home: p.locator('.navigation-tools').getByRole('button', { name: 'Home person' }),
+  focus: p.locator('.card.focus'),
+  picker: p.locator('.view-picker select'),
+  search: p.locator('.tree-search input'),
+  canvas: p.locator('.canvas'),
+});
+
+async function chartPosition(p: Page) {
+  return p.locator('.card.focus').evaluate((card) => {
+    const canvas = card.closest('.canvas-svg')!.getBoundingClientRect();
+    const rect = card.querySelector('.card-bg')!.getBoundingClientRect();
+    return {
+      x: Math.round(rect.left + rect.width / 2 - canvas.left - canvas.width / 2),
+      y: Math.round(rect.top + rect.height / 2 - canvas.top - canvas.height / 2),
+      scale: Math.round(rect.width * 100) / 100,
+    };
+  });
+}
+
+test('focus history restores both chart positions and zoom across profile resizing and Home', async ({
+  page: p,
+}) => {
+  await p.locator('.welcome .btn-ghost').click();
+  const { back, forward, home, focus, picker, canvas } = focusControls(p);
+  await picker.selectOption('closeFamily');
+  await expect(back).toBeDisabled();
+  await expect(forward).toBeDisabled();
+  await canvas.press('+');
+  await canvas.press('ArrowDown');
+  await canvas.press('ArrowLeft');
+  const first = await chartPosition(p);
+  await p.locator('.card[aria-label^="Serhii "]').click({ button: 'right' });
+  await p.getByRole('menuitem', { name: 'Center chart' }).click();
+  await expect(focus).toContainText('Serhii');
+  await expect(back).toHaveAttribute('title', /Oleksii/);
+  await canvas.press('-');
+  await canvas.press('ArrowRight');
+  const second = await chartPosition(p);
+  expect(second.scale).not.toEqual(first.scale);
+  await back.click();
+  await expect(focus).toContainText('Oleksii');
+  await expect(p.locator('.editor')).toHaveCount(0);
+  await expect.poll(() => chartPosition(p)).toEqual(first);
+  await expect(back).toBeDisabled();
+  await expect(forward).toHaveAttribute('title', /Serhii/);
+  await forward.click();
+  await expect(focus).toContainText('Serhii');
+  await expect(p.locator('#field-given')).toHaveValue('Serhii');
+  await expect.poll(() => chartPosition(p)).toEqual(second);
+  await expect(forward).toBeDisabled();
+  await home.click();
+  await expect(picker).toHaveValue('family');
+  await expect(focus).toContainText('Oleksii');
+  await back.click();
+  await expect(picker).toHaveValue('closeFamily');
+  await expect.poll(() => chartPosition(p)).toEqual(second);
+});
+
+test('focus history skips selection, stays independent of undo, and drops the forward path on a new focus', async ({
+  page: p,
+}) => {
+  await p.locator('.welcome .btn-ghost').click();
+  const { back, forward, focus, search } = focusControls(p);
+  await save(p);
+  await p.locator('.card[aria-label^="Serhii "]').click();
+  await expect(back).toBeDisabled();
+  await p.locator('.editor-head-actions [aria-label="Center chart"]').click();
+  await expect(focus).toContainText('Serhii');
+  await p.locator('.card[aria-label^="Ivan "]').first().dblclick();
+  await expect(focus).toContainText('Ivan');
+  await expect(p.locator('.status-text')).toHaveText('Saved');
+  await expect(p.locator('.toolbar-buttons > button').first()).toBeDisabled();
+  await p.locator('#field-given').fill('Edited');
+  await back.click();
+  await expect(focus).toContainText('Serhii');
+  await expect(forward).toHaveAttribute('title', /Edited/);
+  await undo(p);
+  await expect(forward).toHaveAttribute('title', /Ivan/);
+  await expect(focus).toContainText('Serhii');
+  await search.fill('Serhii');
+  await p.locator('.search-results button').first().click();
+  await expect(forward).toBeEnabled();
+  await search.fill('Olena');
+  await p.locator('.search-results button').first().click();
+  await expect(focus).toContainText('Olena');
+  await expect(forward).toBeDisabled();
+  await back.click();
+  await expect(focus).toContainText('Serhii');
+  await back.click();
+  await expect(focus).toContainText('Oleksii');
+  await expect(back).toBeDisabled();
+  await redo(p);
+  await expect(focus).toContainText('Oleksii');
+});
+
+test('focus history skips deleted people, respects undo and resets on switching trees', async ({
+  page: p,
+}) => {
+  await load(p, sibling);
+  const { back, forward, focus } = focusControls(p);
+  await p.locator('.card[aria-label^="River "]').dblclick();
+  await expect(focus).toContainText('River');
+  await p.locator('.card[aria-label^="Tree "]').click();
+  await p.locator('.editor-head-actions .icon-btn-danger').click();
+  await dialog(p).locator('.btn-danger').click();
+  await expect(back).toBeDisabled();
+  await undo(p);
+  await expect(back).toBeEnabled();
+  await back.click();
+  await expect(focus).toContainText('Tree');
+  await expect(forward).toBeEnabled();
+  await p.locator('#add-ged').setInputFiles(gedFile(child.replace('Tree /Example/', 'Second /Example/')));
+  await accept(p);
+  await expect(focus).toContainText('Second');
+  await expect(back).toBeDisabled();
+  await expect(forward).toBeDisabled();
+  await p.locator('.tree-selector select').selectOption({ index: 1 });
+  await expect(focus).toContainText('Tree');
+  await expect(forward).toBeDisabled();
+});
+
+test('mobile focus history in Ukrainian restores a dragged chart and stays out of saved archives', async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 375, height: 760 });
+  await p.locator('.welcome-language').selectOption('uk');
+  await load(p, sibling);
+  const { focus } = focusControls(p);
+  const back = p.locator('.navigation-tools').getByRole('button', { name: 'Назад', exact: true });
+  const forward = p.locator('.navigation-tools').getByRole('button', { name: 'Вперед', exact: true });
+  await expect(back).toBeDisabled();
+  const box = await p.locator('.card[aria-label^="River "]').boundingBox();
+  const x = box!.x + box!.width / 2;
+  const y = box!.y + box!.height / 2;
+  await p.mouse.move(x, y);
+  await p.mouse.down();
+  await p.mouse.move(x - 40, y + 53, { steps: 6 });
+  await p.mouse.up();
+  const first = await chartPosition(p);
+  await p.locator('.card[aria-label^="River "]').click({ button: 'right' });
+  await p.getByRole('menuitem', { name: 'У центр схеми' }).click();
+  await expect(focus).toBeVisible();
+  await expect(focus).toContainText('River');
+  await back.click();
+  await expect(focus).toContainText('Tree');
+  await expect.poll(() => chartPosition(p)).toEqual(first);
+  await forward.click();
+  await expect(focus).toBeVisible();
+  await expect(focus).toContainText('River');
+  const result = await save(p);
+  await p.reload();
+  await open(p, result.bytes);
+  await expect(focus).toContainText('Tree');
+  await expect(back).toBeDisabled();
+  await expect(forward).toBeDisabled();
+  expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test('focus history restores a relationship path centered between two people', async ({ page: p }) => {
+  await p.locator('.welcome .btn-ghost').click();
+  const { focus, back } = focusControls(p);
+  await p.locator('.card[aria-label^="Serhii "]').click();
+  await p.locator('.view-bar-end').getByRole('button', { name: 'Relationship' }).click();
+  await p.locator('.kin-path-head button').click();
+  await expect(focus).toContainText('Serhii');
+  await expect(p.locator('.path-chip')).toBeVisible();
+  const pathView = await chartPosition(p);
+  await p.locator('.card[aria-label^="Oleksii "]').dblclick();
+  await expect(focus).toContainText('Oleksii');
+  await expect(p.locator('.path-chip')).toHaveCount(0);
+  await back.click();
+  await expect(focus).toContainText('Serhii');
+  await expect.poll(() => chartPosition(p), { timeout: 1000 }).toEqual(pathView);
+  await expect(p.locator('.path-chip')).toBeVisible();
+});

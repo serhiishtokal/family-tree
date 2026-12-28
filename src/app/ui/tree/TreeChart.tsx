@@ -72,12 +72,14 @@ export function TreeChart() {
   // Центрируем на человеке-центре при смене центра или вида (но не при каждой правке)
   // При подсветке пути — центр на середине пути, иначе на человеке-центре
   const seq = `${view.chart}:${horizontal ? 'h' : 'v'}:${focus}`;
-  const center =
+  const anchor =
     layout.kind === 'fan'
       ? { x: 0, y: layout.fan.full ? 0 : -layout.fan.radius / 2, seq }
       : layout.kind === 'art'
         ? (artCenter(layout.art, focus, seq) ?? { x: 0, y: (layout.bounds.minY + layout.bounds.maxY) / 2, seq })
-        : (highlight && centerOfPath(layout.chart, highlight.ids, `${seq}:${highlight.label}`)) || centerOf(layout.chart, focus, seq);
+        : centerOf(layout.chart, focus, seq);
+  const center =
+    layout.kind === 'cards' && highlight ? (centerOfPath(layout.chart, highlight.ids, seq + ':' + highlight.label) ?? anchor) : anchor;
 
   return (
     <>
@@ -85,6 +87,7 @@ export function TreeChart() {
         cardChart={layout.kind === 'cards'}
         bounds={layout.kind === 'cards' && !horizontal ? { ...layout.bounds, minY: layout.bounds.minY - 44 } : layout.bounds}
         center={center}
+        anchor={anchor}
         label={t('tree.canvasLabel')}
         onBackgroundClick={() => select(undefined)}
         minimap={minimap}

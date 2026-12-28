@@ -1,5 +1,7 @@
 import { shortcutKey } from '../lib/keyboard';
 import {
+  ArrowLeft,
+  ArrowRight,
   Library,
   Images,
   Files,
@@ -47,6 +49,7 @@ import {
   enableRecovery,
   switchTree,
   setFocus,
+  navigateFocus,
   saveAsNew,
   saveNow,
   undo,
@@ -63,6 +66,8 @@ import { ConfirmDialog } from './Modal';
 import { CoachHint, FirstPersonDialog } from './Onboarding';
 import { PasswordDialog } from './PasswordDialog';
 import { treesOf } from '../model/archive';
+import { destination } from '../state/navigation';
+import { useNameOf } from './format';
 import { readFile } from '../file/io';
 import { CreateTreeDialog } from './StartScreen';
 import { MediaView, SourcesView } from './ArchiveViews';
@@ -108,6 +113,30 @@ const MODE_ICON: Record<ViewMode, typeof Network> = {
   reports: Files,
 };
 const ICON = { size: 18, strokeWidth: 1.75 } as const;
+
+function FocusControls({ session }: { session: Session }) {
+  const { t } = useTranslation();
+  const nameOf = useNameOf();
+  const tree = session.history.present.active;
+  return (['back', 'forward'] as const).map((direction) => {
+    const stop = destination(session.navigation, direction, tree, session.focusId);
+    const label = t(direction === 'back' ? 'tree.goBack' : 'tree.goForward');
+    const Icon = direction === 'back' ? ArrowLeft : ArrowRight;
+    return (
+      <button
+        key={direction}
+        type="button"
+        className="icon-btn"
+        disabled={!stop}
+        aria-label={label}
+        title={stop ? label + ' · ' + nameOf(tree.people[stop.id]) : label}
+        onClick={() => navigateFocus(direction)}
+      >
+        <Icon size={18} />
+      </button>
+    );
+  });
+}
 
 export function Workspace() {
   const { t } = useTranslation();
@@ -174,7 +203,7 @@ export function Workspace() {
   }, []);
 
   // Подсветка пути относится к открытому древу — при закрытии сбрасываем
-  useEffect(() => () => setHighlight(null), []);
+  useEffect(() => () => setHighlight(null), [tree.id]);
 
   // Предупреждение при закрытии вкладки, если файл отстаёт от изменений
   useEffect(() => {
@@ -381,6 +410,7 @@ export function Workspace() {
           })}
         </div>
         <div className="navigation-tools">
+          {hasPeople && <FocusControls session={session} />}
           {hasPeople && (
             <button className="icon-btn" title={t('library.home')} aria-label={t('library.home')} onClick={home}>
               <Home size={17} />

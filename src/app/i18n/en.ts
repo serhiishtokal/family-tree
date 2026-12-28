@@ -52,7 +52,7 @@ export const en: EnDictionary = {
   "addRelative": "Add relative",
   "edit": "Edit person",
   "existing": "Existing person",
-  "help": "Save writes all trees, photos and attachments into one .familytree file. Export HTML to take the app and data together. On each card, use the pencil to edit, the camera for photos and + to add or link relatives. Open Records to attach files and review sources."
+  "help": "Save writes all trees, photos and attachments into one .familytree file. Export HTML to take the app and data together. On each card, use the pencil to edit, the camera for photos and + to add or link relatives. Open Records to attach files and review sources. Use the arrows beside Home to revisit people at the same zoom and position."
 },
   app: {
     tagline: 'A family tree that stays with you',
@@ -363,6 +363,8 @@ export const en: EnDictionary = {
     minimap: 'Minimap',
   },
   tree: {
+    goBack: 'Back',
+    goForward: 'Forward',
     canvasLabel: 'Family tree chart: drag to move, wheel to zoom',
     searchPlaceholder: 'Find a person…',
     hint: 'Click — person card · double-click — center the chart on them',

@@ -1,4 +1,7 @@
 import { useSyncExternalStore } from 'react';
+import { destination, focusNext, newNavigation, travel, visit, type Direction, type Navigation } from './navigation';
+import { fitsProfileBesideChart, getView, setView } from './view';
+import { getHighlight, setHighlight } from './ui';
 import { deriveKey, type EncryptionKey } from '../file/crypto';
 import { serializeArchive } from '../file/format';
 import { activateTree, newArchive, treesOf, type FamilyArchive, type MediaStore } from '../model/archive';
@@ -18,6 +21,7 @@ export interface Session {
   autosave: boolean;
   localCopies: boolean;
   history: History<FamilyArchive>;
+  navigation: Navigation;
   /** Ключ шифрования, если на файле пароль */
   key: EncryptionKey | null;
   /** Счётчик изменений — растёт при каждом изменении (включая отмену) */
@@ -128,6 +132,7 @@ export async function openSession(p: OpenParams): Promise<void> {
   setState({
     session: {
       history: initHistory(archive),
+      navigation: newNavigation(),
       tab: 'main',
       saveError: false,
       autosave: false,
@@ -198,11 +203,11 @@ export function applyArchive(archive: FamilyArchive, coalesceKey?: string) {
 }
 
 /** Если выбранный человек или центр схемы удалён — переключаемся на главного человека */
-function validIds(s: Session, tree: TreeData): Pick<Session, 'selectedId' | 'focusId'> {
-  if (tree.id !== s.history.present.active.id) return { selectedId: undefined, focusId: tree.rootPersonId };
+function validIds(s: Session, tree: TreeData): Pick<Session, 'selectedId' | 'focusId' | 'navigation'> {
+  if (tree.id !== s.history.present.active.id) return { selectedId: undefined, focusId: tree.rootPersonId, navigation: newNavigation() };
   const ok = (id?: string) => (id && tree.people[id] ? id : undefined);
   const fallback = ok(tree.rootPersonId) ?? Object.keys(tree.people)[0];
-  return { selectedId: ok(s.selectedId) ?? (s.selectedId ? fallback : undefined), focusId: ok(s.focusId) ?? fallback };
+  return { navigation: s.navigation, selectedId: ok(s.selectedId) ?? (s.selectedId ? fallback : undefined), focusId: ok(s.focusId) ?? fallback };
 }
 
 function moveHistory(move: (h: History<FamilyArchive>) => History<FamilyArchive>): void {
@@ -232,6 +237,7 @@ export function switchTree(tree: TreeData) {
   const h = s.history;
   setSession({
     history: { ...h, present: activateTree(h.present, tree), lastKey: undefined },
+    navigation: newNavigation(),
     tab: 'main',
     selectedId: undefined,
     focusId: tree.rootPersonId,
@@ -261,9 +267,44 @@ export function addMedia(items: MediaStore): void {
   if (s) setSession({ media: { ...s.media, ...items } });
 }
 
-/** Сделать человека центром схемы (и выбрать его) */
+function currentVisit(s: Session) {
+  const id = s.focusId;
+  if (!id) return;
+  const stop = visit(s.navigation, id, s.selectedId === id ? s.tab : undefined, getView());
+  const highlight = getHighlight();
+  if (highlight) stop.path = { highlight, revision: s.revision };
+  return stop;
+}
+
 export function setFocus(id: string): void {
-  if (state.session?.history.present.active.people[id]) setSession({ focusId: id, selectedId: id });
+  const s = state.session;
+  if (!s?.history.present.active.people[id]) return;
+  const current = currentVisit(s);
+  const selectedId = fitsProfileBesideChart() ? id : undefined;
+  if (!current || current.id === id) {
+    setSession({ focusId: id, selectedId });
+    return;
+  }
+  setHighlight(null);
+  setSession({ focusId: id, selectedId, tab: 'main', navigation: focusNext(s.navigation, current) });
+}
+
+export function navigateFocus(direction: Direction) {
+  const s = state.session;
+  if (!s) return;
+  const target = destination(s.navigation, direction, s.history.present.active, s.focusId);
+  const current = currentVisit(s);
+  if (!target || !current) return;
+  const navigation = travel(s.navigation, direction, current, target);
+  // A path label and its relationships can be stale after an edit.
+  setHighlight(target.path?.revision === s.revision ? target.path.highlight : null);
+  setView({ ...target.layout, mode: 'tree' });
+  setSession({
+    navigation,
+    focusId: target.id,
+    selectedId: target.profile && fitsProfileBesideChart() ? target.id : undefined,
+    tab: target.profile ?? 'main',
+  });
 }
 
 // ─── Пароль ─────────────────────────────────────────────────────────────────

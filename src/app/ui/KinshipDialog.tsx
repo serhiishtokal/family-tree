@@ -256,8 +256,8 @@ function showPathOnChart(k: Kinship, label: string) {
   // Если в цепочке есть браки — берём на поколение больше, чтобы попали супруги и их родня
   const extra = k.segments.length > 1 ? 1 : 0;
   const down = Math.min(GEN_MAX, Math.max(1, seg.up, seg.down) + extra);
-  setView({ mode: 'tree', chart: 'descendants', down });
   setFocus(focus);
+  setView({ mode: 'tree', chart: 'descendants', down });
   // Карточку справа не открываем — схеме нужно всё место
   select(undefined);
   setHighlight({ ids: k.path, label });

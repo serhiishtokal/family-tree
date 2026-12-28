@@ -103,6 +103,12 @@ export function setView(patch: Partial<ViewState>): void {
   listeners.forEach((l) => l());
 }
 
+// Below this breakpoint the profile replaces the chart. Centering on a
+// person should leave the chart visible. A normal card tap opens the profile.
+export function fitsProfileBesideChart(): boolean {
+  return typeof window === 'undefined' || !window.matchMedia('(max-width: 760px)').matches;
+}
+
 export function getView(): ViewState {
   return view;
 }

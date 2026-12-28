@@ -329,8 +329,8 @@ function GenerationsInfo({ personId }: { personId: string }) {
   const g = useMemo(() => knownGenerations(tree, personId), [tree, personId]);
   const show = (chart: 'ancestors' | 'descendants', n: number) => {
     const gens = Math.min(GEN_MAX, Math.max(GEN_MIN, n));
-    setView(chart === 'ancestors' ? { mode: 'tree', chart, up: gens } : { mode: 'tree', chart, down: gens });
     setFocus(personId);
+    setView(chart === 'ancestors' ? { mode: 'tree', chart, up: gens } : { mode: 'tree', chart, down: gens });
   };
   if (!g.up && !g.down) return <p className="gen-info muted small">{t('gens.none')}</p>;
   return (

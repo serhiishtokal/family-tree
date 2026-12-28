@@ -48,7 +48,7 @@ export const uz: EnDictionary = {
   "addRelative": "Qarindosh qo‘shish",
   "edit": "Shaxsni tahrirlash",
   "existing": "Mavjud shaxs",
-  "help": ".familytree barcha shajara, surat va fayllarni saqlaydi. HTML ilova va ma’lumotlarni birga saqlaydi. Qalam tahrirlash, kamera suratlar, + qarindoshlar uchun. Fayllar va manbalar yozuvlarda."
+  "help": ".familytree barcha shajara, surat va fayllarni saqlaydi. HTML ilova va ma’lumotlarni birga saqlaydi. Qalam tahrirlash, kamera suratlar, + qarindoshlar uchun. Fayllar va manbalar yozuvlarda. Asosiy shaxs yonidagi strelkalar avval ko‘rilgan kishilarni o‘sha masshtab va joylashuvda ko‘rsatadi."
 },
   app: {
     tagline: 'Shajarangiz faqat sizda saqlanadi',
@@ -359,6 +359,8 @@ export const uz: EnDictionary = {
     minimap: 'Kichik xarita',
   },
   tree: {
+    goBack: 'Orqaga',
+    goForward: 'Oldinga',
     canvasLabel: 'Shajara sxemasi: sichqoncha bilan suring, g‘ildirak — masshtab',
     searchPlaceholder: 'Kishini topish…',
     hint: 'Bosish — kishi kartochkasi · ikki marta bosish — sxema markaziga qo‘yish',

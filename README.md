@@ -30,6 +30,8 @@ Choose English, Українська, Русский or O‘zbek on the welcome 
 | Media | Browse portraits and attachments. Download original files. In a profile, add pictures, edit captions, crop the avatar or choose a main portrait. |
 | Reports | Find a relationship, check data, merge trees, see statistics, make a family book or print a chart as a poster or PDF. |
 
+**Double-click a person** or use **Center chart** from the card menu. The **Back** and **Forward** arrows beside **Home** restore the focused person, chart, zoom and position. Focusing someone new after going back starts a new path. This history resets when you switch trees or close the archive. Undo and redo apply to edits only.
+
 Right-click or long-press a card for person actions, including merging duplicate people and exporting a branch. Press **?** for keyboard help. Use **/** to focus search in a searchable view.
 
 ## Choose a file

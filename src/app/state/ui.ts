@@ -44,4 +44,5 @@ export const openHelp = () => set({ helpOpen: true });
 export const closeHelp = () => set({ helpOpen: false });
 export const openContextMenu = (m: ContextMenuState) => set({ contextMenu: m });
 export const closeContextMenu = () => set({ contextMenu: null });
+export const getHighlight = () => ui.highlight;
 export const setHighlight = (h: HighlightState | null) => set({ highlight: h });

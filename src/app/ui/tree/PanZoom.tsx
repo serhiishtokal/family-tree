@@ -3,6 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { useTranslation } from 'react-i18next';
 import type { Bounds } from '../../layout/types';
 import { setView, useView } from '../../state/view';
+import { useApp } from '../../state/store';
+import { positionOf, rememberPosition, type Navigation } from '../../state/navigation';
 
 // Холст с перемещением и масштабом (без внешних библиотек):
 //  - тянуть мышью / пальцем — двигать схему;
@@ -53,6 +55,7 @@ const clampK = (k: number) => Math.min(MAX_K, Math.max(MIN_K, k));
 export function PanZoom({
   bounds,
   center,
+  anchor,
   children,
   label,
   onBackgroundClick,
@@ -61,6 +64,8 @@ export function PanZoom({
 }: {
   bounds: Bounds;
   center: CenterRequest | null;
+  // Use the focused card as a stable reference even while centered on a relationship path.
+  anchor: CenterRequest | null;
   children: (vp: Viewport) => ReactNode;
   label: string;
   cardChart: boolean;
@@ -70,6 +75,7 @@ export function PanZoom({
   minimap?: MinimapRect[];
 }) {
   const showMinimap = useView().minimap;
+  const navigation = useApp((s) => s.session!.navigation);
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
@@ -100,10 +106,19 @@ export function PanZoom({
     if (measured) setTf((cur) => ({ ...cur, x: cur.x + (size.w - old.w) / 2, y: cur.y + (size.h - old.h) / 2 }));
   }, [size, measured]);
   const lastSeq = useRef<string | null>(null);
+  const lastVisit = useRef<Navigation | null>(null);
   useLayoutEffect(() => {
-    if (!measured || !center || center.seq === lastSeq.current) return;
+    if (!measured || !center) return;
+    const changedVisit = lastVisit.current !== navigation;
+    if (!changedVisit && center.seq === lastSeq.current) return;
+    lastVisit.current = navigation;
+    const saved = changedVisit ? positionOf(navigation) : undefined;
     const first = lastSeq.current === null;
     lastSeq.current = center.seq;
+    if (saved && anchor) {
+      setTf({ k: saved.scale, x: size.w / 2 - anchor.x * saved.scale + saved.dx, y: size.h / 2 - anchor.y * saved.scale + saved.dy });
+      return;
+    }
     setTf((cur) => {
       if (first) {
         // Start near the selected person when fitting the entire chart would make card controls too small.
@@ -121,7 +136,12 @@ export function PanZoom({
       }
       return { x: size.w / 2 - center.x * cur.k, y: size.h / 2 - center.y * cur.k, k: cur.k };
     });
-  }, [center, size.w, size.h, measured, bounds, cardChart]);
+  }, [center, anchor, size.w, size.h, measured, bounds, cardChart, navigation]);
+
+  useLayoutEffect(() => {
+    if (!measured || !anchor) return;
+    rememberPosition(navigation, { scale: tf.k, dx: tf.x + anchor.x * tf.k - size.w / 2, dy: tf.y + anchor.y * tf.k - size.h / 2 });
+  }, [navigation, tf, size, measured, anchor]);
 
   const zoomAt = useCallback((factor: number, px: number, py: number) => {
     setTf((cur) => {
