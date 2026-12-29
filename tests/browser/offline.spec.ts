@@ -266,6 +266,56 @@ test('only current archives can open and earlier files are never converted', asy
   expect(result.name).toBe('Example.familytree');
 });
 
+const interfaceLanguages = ['English', 'Українська', 'Русский', 'Oʻzbekcha'];
+
+for (const locale of ['uk-UA', 'ru-RU', 'uz-UZ', 'kk-KZ']) {
+  test.describe('language default for ' + locale, () => {
+    test.use({ locale });
+
+    test('starts in English without saving a browser-derived preference', async ({ page: p }) => {
+      const language = p.locator('.welcome-language');
+      await expect(language).toHaveValue('en');
+      await expect(language.locator('option')).toHaveText(interfaceLanguages);
+      await expect(p.locator('html')).toHaveAttribute('lang', 'en');
+      await expect(p.locator('.welcome h1')).toHaveText('Your family tree');
+      expect(await p.evaluate(() => localStorage.getItem('family-tree.v2.language'))).toBeNull();
+    });
+  });
+}
+
+test('remembers all four manual language choices on the welcome screen and in Settings', async ({ page: p }) => {
+  const language = p.locator('.welcome-language');
+  for (const code of ['uk', 'ru', 'uz', 'en']) {
+    await language.selectOption(code);
+    await p.reload();
+    await expect(language).toHaveValue(code);
+    await expect(p.locator('html')).toHaveAttribute('lang', code);
+  }
+  await p.locator('.welcome .btn-ghost').click();
+  await p.locator('.settings>button').click();
+  const buttons = p.locator('.settings-options .popover-section').first().locator('button');
+  await expect(buttons).toHaveText(interfaceLanguages);
+  for (const index of [1, 2, 0, 3]) {
+    await buttons.nth(index).click();
+    await expect(buttons.nth(index)).toHaveAttribute('aria-pressed', 'true');
+    await expect(p.locator('html')).toHaveAttribute('lang', ['en', 'uk', 'ru', 'uz'][index]);
+  }
+  await p.goto('about:blank');
+  await p.goto(app);
+  await expect(language).toHaveValue('uz');
+});
+
+test('a language in an example link does not replace a saved choice', async ({ page: p }) => {
+  await p.locator('.welcome-language').selectOption('uk');
+  await p.goto('about:blank');
+  await p.goto(app + '#demo&lang=ru');
+  await expect(p.locator('.card.focus')).toBeVisible();
+  await expect(p.locator('html')).toHaveAttribute('lang', 'ru');
+  await p.goto('about:blank');
+  await p.goto(app);
+  await expect(p.locator('.welcome-language')).toHaveValue('uk');
+});
+
 test('Ukrainian preference, help and interface text stay separate from genealogy records', async ({
   page: p,
 }) => {
@@ -593,6 +643,7 @@ test('example deep links choose Ukrainian or fall back to English', async ({ pag
     await p.goto('about:blank');
     await p.goto(app + '#demo&card&lang=' + lang);
     await expect(p.locator('#field-given')).toHaveValue(given);
+    await expect(p.locator('html')).toHaveAttribute('lang', lang);
   }
 });
 

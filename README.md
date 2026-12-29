@@ -1,4 +1,4 @@
-# Family Tree 2.0.0
+# Family Tree 2.0.1
 
 Family Tree is an offline genealogy editor in one HTML file. The editor, charts, family book and research tools all use the same open archive. Select a person, edit a fact and switch views to see the change. Undo and redo work across the archive.
 
@@ -16,7 +16,7 @@ Family Tree is an offline genealogy editor in one HTML file. The editor, charts,
 4. Use the tree selector beside the tree name to switch trees or create another. Importing GEDCOM while an archive is open adds a tree. **Merge with another tree** offers a match preview and lets you choose which incoming tree to merge.
 5. Press **Save** or **Ctrl+S** and verify your saved copy before closing or refreshing. Use **Save as** for a separate backup.
 
-Choose English, Українська, Русский or O‘zbek on the welcome screen or in **Settings**. The app detects the browser language on first use and remembers your preference when storage is available. Switching languages leaves your records unchanged. Add an alternate name in the profile to choose how a person appears in another language. Check suggested spellings against your records before saving.
+Family Tree starts in **English** regardless of your browser language. Choose English, Українська, Русский or Oʻzbekcha on the welcome screen or in **Settings**. When browser storage is available, the app remembers your choice on this device. A language specified in an example link applies only to that visit. Switching languages leaves your records unchanged. Add an alternate name in the profile to choose how a person appears in another language. Check suggested spellings against your records before saving.
 
 ## Find a tool
 
@@ -94,7 +94,7 @@ The benchmark reports the median of seven trials following two warm-ups. It incl
 
 ## Releases
 
-Update the version in the package manifest and lockfile, rebuild, and commit the tested application with the sources. Push an annotated Git tag matching the version, such as `v2.0.0`. Write the release notes in the tag annotation. After verification, the tag workflow publishes the tracked `FamilyTree.html` file from that commit as the only application asset. GitHub also provides source code archives. Ordinary branches and pull requests only run verification.
+Update the version in the package manifest and lockfile, rebuild, and commit the tested application with the sources. Push an annotated Git tag matching the version, such as `v2.0.1`. Write the release notes in the tag annotation. After verification, the tag workflow publishes the tracked `FamilyTree.html` file from that commit as the only application asset. GitHub also provides source code archives. Ordinary branches and pull requests only run verification.
 
 After a successful release, the workflow downloads the latest `FamilyTree.html` asset and checks that it matches the verified application byte for byte. Only this file is deployed to GitHub Pages as `index.html`. The `github-pages` deployment environment allows the `main` branch and `v*` tags. To republish without creating another release, run **Verify offline editor** on `main` with **Republish the latest release to GitHub Pages from main** selected. The same file comparison applies.
 

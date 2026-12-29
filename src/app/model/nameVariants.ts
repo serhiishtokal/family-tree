@@ -6,11 +6,11 @@ import type { NameVariant, Person, PersonNames } from './types';
 
 /** Языки вариантов имени: код и самоназвание (не переводится) */
 export const NAME_LANGS: { code: string; label: string }[] = [
-  { code:'uk',label:'Українська' },
+  { code: 'en', label: 'English' },
+  { code: 'uk', label: 'Українська' },
   { code: 'ru', label: 'Русский' },
   { code: 'uz', label: 'Oʻzbekcha (lotin)' },
   { code: 'uz-Cyrl', label: 'Ўзбекча (кирилл)' },
-  { code: 'en', label: 'English' },
   { code: 'kk', label: 'Қазақша' },
   { code: 'ky', label: 'Кыргызча' },
   { code: 'tg', label: 'Тоҷикӣ' },

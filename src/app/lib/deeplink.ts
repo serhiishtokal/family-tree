@@ -1,5 +1,5 @@
-import i18n, { setLanguage } from '../i18n';
-import { isLanguage } from '../i18n/detect';
+import i18n from '../i18n';
+import { isLanguage } from '../i18n/languages';
 import { createExample } from '../model/example';
 import { openSession, select } from '../state/store';
 import { setView } from '../state/view';
@@ -13,7 +13,8 @@ import { setThemeFromLink } from './theme';
 /** Применить настройки из адреса (до первой отрисовки) */
 export function applyDeepLinkSettings(): DeepLink {
   const link = parseDeepLink(window.location.hash);
-  if (link.lang && isLanguage(link.lang)) setLanguage(link.lang);
+  // A link may request a language for this visit. Only the language controls save a preference.
+  if (isLanguage(link.lang)) void i18n.changeLanguage(link.lang);
   if (link.theme) setThemeFromLink(link.theme);
   if (link.chart || link.mode) setView({ ...(link.chart && { chart: link.chart }), ...(link.mode && { mode: link.mode }) });
   return link;

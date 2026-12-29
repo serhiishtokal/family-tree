@@ -3,7 +3,7 @@ import { ru } from './ru';
 import { uk } from './uk';
 import { en } from './en';
 import { uz } from './uz';
-import { detectLanguage } from './detect';
+import { LANGUAGES, preferredLanguage } from './languages';
 
 // Собирает все ключи словаря в плоский список вида «welcome.title»
 function flatten(obj: object, prefix = ''): Record<string, unknown> {
@@ -47,8 +47,6 @@ describe('словари', () => {
       expect(String(value).trim(), key).not.toBe('');
       expect(vars(value), key).toEqual(vars(ruFlat[key]));
     }
-    expect(detectLanguage(null, ['uk-UA', 'en'])).toBe('uk');
-    expect(detectLanguage('uk', ['en'])).toBe('uk');
   });
 
   it('нет пустых строк', () => {
@@ -66,29 +64,16 @@ describe('словари', () => {
   });
 });
 
-describe('detectLanguage', () => {
-  it('сохранённый выбор важнее браузера', () => {
-    expect(detectLanguage('en', ['ru-RU'])).toBe('en');
+describe('interface language preference', () => {
+  it('lists English first and Ukrainian second, followed by Russian and Uzbek', () => {
+    expect(LANGUAGES.map(({ code }) => code)).toEqual(['en', 'uk', 'ru', 'uz']);
   });
 
-  it('неизвестный сохранённый язык игнорируется', () => {
-    expect(detectLanguage('xx', ['ru-RU'])).toBe('ru');
+  it.each(LANGUAGES)('restores a saved $label choice', ({ code }) => {
+    expect(preferredLanguage(code)).toBe(code);
   });
 
-  it('узбекский браузер получает узбекский интерфейс', () => {
-    expect(detectLanguage(null, ['uz-UZ', 'en-US'])).toBe('uz');
-  });
-
-  it('казахский браузер — русский интерфейс', () => {
-    expect(detectLanguage(null, ['kk-KZ'])).toBe('ru');
-  });
-
-  it('английский браузер получает английский', () => {
-    expect(detectLanguage(null, ['en-GB'])).toBe('en');
-  });
-
-  it('незнакомый язык — английский', () => {
-    expect(detectLanguage(null, ['de-DE', 'fr'])).toBe('en');
-    expect(detectLanguage(null, [])).toBe('en');
+  it.each([null, undefined, '', 'fr', 'uk-UA'])('uses English without a valid saved choice (%s)', (value) => {
+    expect(preferredLanguage(value)).toBe('en');
   });
 });
