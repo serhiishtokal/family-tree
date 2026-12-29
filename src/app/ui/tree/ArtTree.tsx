@@ -96,6 +96,7 @@ export function ArtTreeContent({
   layout,
   vp,
   selectedId,
+  trace = lineage(tree),
   focusId,
   tints,
   print = false,
@@ -105,6 +106,7 @@ export function ArtTreeContent({
   layout: ArtTreeLayout;
   vp: Viewport;
   selectedId?: string;
+  trace?: Lineage;
   /** Человек в центре схемы — если дерево растёт от его предка, он подсвечен */
   focusId?: string;
   /** Пустые места «+ отец / + мать» в родословном дереве */
@@ -117,7 +119,6 @@ export function ArtTreeContent({
   const media = useApp((s) => s.session?.media ?? NO_MEDIA);
   const highlight = useUi((s) => s.highlight);
   const pathIds = useMemo(() => (highlight && !print ? new Set(highlight.ids) : null), [highlight, print]);
-  const trace = useMemo(() => lineage(tree, print || highlight ? undefined : selectedId), [tree, selectedId, print, highlight]);
   const byKey = useMemo(() => new Map(layout.nodes.map((n) => [n.key, n])), [layout]);
   const simple = !print && vp.scale < 0.3;
   const visible = (n: ArtNode, pad = 80) => n.x + pad >= vp.minX && n.x - pad <= vp.maxX && n.y + pad >= vp.minY && n.y - pad <= vp.maxY;

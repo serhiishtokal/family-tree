@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createBigTree, createDemoTree } from '../model/demo';
 import { addPerson, createTree, linkChild, linkPartners } from '../model/ops';
 import type { TreeData } from '../model/types';
+import { lineage, lineageLines } from './lineage';
 import { layoutAll } from './treeLayout';
 import { CARD_H, CARD_W, WHOLE_ROW, type ChartLayout } from './types';
 
@@ -141,6 +142,44 @@ describe('whole tree alignment', () => {
       }
     },
   );
+
+  it.each([false, true])(
+    'groups a distant selection around its own branch while keeping the selected row fixed (horizontal = %s)',
+    (horizontal) => {
+      const tree = unevenBranches();
+      const overview = layoutAll(tree, 'selected', horizontal);
+      const axis = horizontal ? 1 : 0;
+      const width = horizontal ? CARD_H : CARD_W;
+      const x = (c: ChartLayout['cards'][number]) => horizontal ? c.y : c.x;
+      const y = (c: ChartLayout['cards'][number]) => horizontal ? c.x : c.y;
+      for (const id of ['mother2', 'mother2b', 'motherA']) {
+        const trace = lineage(tree, id);
+        const chart = layoutAll(tree, 'selected', horizontal, trace);
+        expectEveryoneOnce(tree, chart);
+        expectNoOverlaps(chart);
+        const row = y(overview.cards.find((c) => c.personId === id)!);
+        const positions = (layout: ChartLayout) => layout.cards.filter((c) => y(c) === row).map(x);
+        expect(positions(chart)).toEqual(positions(overview));
+        const links = lineageLines(chart, trace).filter((l) => l.childId);
+        expect(links.length).toBeGreaterThan(0);
+        for (const link of links) {
+          const joint = link.lead![0][axis];
+          const child = chart.cards.find((c) => c.personId === link.childId)!;
+          expect(link.points[0][axis]).toBeCloseTo(x(child) + width / 2);
+          expect(Math.abs(joint - link.points[0][axis])).toBeLessThan(4 * width);
+        }
+      }
+      expect(layoutAll(tree, 'selected', horizontal)).toEqual(overview);
+    },
+  );
+
+  it('leaves a compact branch in place when selected', () => {
+    const parent = addPerson(createTree('Test'), { sex: 'F', names: { given: 'Parent' } });
+    const child = addPerson(parent.tree, { sex: 'U', names: { given: 'Child' } });
+    const tree = linkChild(child.tree, parent.id, child.id).tree;
+    const chart = layoutAll(tree, parent.id);
+    expect(layoutAll(tree, parent.id, false, lineage(tree, child.id))).toEqual(chart);
+  });
 
   it('keeps separate lanes for unrelated families and space above missing parent buttons', () => {
     const tree = unevenBranches();

@@ -1,4 +1,5 @@
 import { arrange } from './arrange';
+import type { Lineage } from './lineage';
 import { approxYear } from '../model/dates';
 import { childrenOf, parentFamiliesOf, siblingsOf, spousesOf, unionsOf } from '../model/queries';
 import type { ChildRelation, Family, PersonId, TreeData } from '../model/types';
@@ -488,19 +489,19 @@ function* collectIds(n: DNode): Generator<PersonId> {
 /** Сколько поколений вниз показывать во «Всём древе» — по сути без ограничения */
 const ALL_DEPTH = 1000;
 
-export function layoutAll(tree: TreeData, focusId: PersonId, horizontal = false): ChartLayout {
-  return withDims(horizontal, () => alignedWhole(tree, focusId) ?? allRaw(tree, focusId));
+export function layoutAll(tree: TreeData, focusId: PersonId, horizontal = false, selection?: Lineage): ChartLayout {
+  return withDims(horizontal, () => alignedWhole(tree, focusId, selection) ?? allRaw(tree, focusId));
 }
 
 // Place all connected generations together before drawing the lines. When
 // the same person must appear on different levels (e.g. cousins from
 // different generations), keep the branch layout with reference cards.
-function alignedWhole(tree: TreeData, focusId: PersonId): ChartLayout | undefined {
+function alignedWhole(tree: TreeData, focusId: PersonId, selection?: Lineage): ChartLayout | undefined {
   const b = new Builder();
   const root = tree.people[focusId] ? focusId : Object.keys(tree.people)[0];
   if (!root) return b.result();
   const row = D === VERTICAL ? WHOLE_ROW : ROW_();
-  const { pos, families } = arrange(tree, root, { ...D, row }, 'whole');
+  const { pos, families } = arrange(tree, root, { ...D, row }, 'whole', selection);
   for (const [personId, p] of pos) {
     b.card({ personId, x: p.x - D.w / 2, y: p.y - D.h / 2, role: 'main' });
   }

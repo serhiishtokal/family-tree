@@ -1,5 +1,5 @@
 import type { TreeData } from '../model/types';
-import { nearestAncestors } from './lineage';
+import { nearestAncestors, type Lineage } from './lineage';
 
 interface Family {
   id: string;
@@ -14,7 +14,7 @@ interface Group {
   target: number;
   weight: number;
   offset: number;
-  links: { g: Group; d: number }[];
+  links: { g: Group; d: number; marked?: boolean }[];
 }
 interface Point {
   x: number;
@@ -29,7 +29,13 @@ interface Spacing {
   row: number;
 }
 
-export function arrange(tree: TreeData, root: string, spacing: Spacing, mode: 'whole' | 'singleTree' | 'closeFamily') {
+export function arrange(
+  tree: TreeData,
+  root: string,
+  spacing: Spacing,
+  mode: 'whole' | 'singleTree' | 'closeFamily',
+  selection?: Lineage,
+) {
   const { w: CW, hGap: GAP, coupleGap: PAIR, row: ROW } = spacing;
   const D = {
     people: Object.values(tree.people),
@@ -174,8 +180,9 @@ export function arrange(tree: TreeData, root: string, spacing: Spacing, mode: 'w
         const k = group.get(id)!;
         if (!k || k === p) continue;
         const kx = pos.get(id)!.dx;
-        p.links.push({ g: k, d: kx - dx });
-        k.links.push({ g: p, d: dx - kx });
+        const marked = selection?.includes(f.id, id);
+        p.links.push({ g: k, d: kx - dx, marked });
+        k.links.push({ g: p, d: dx - kx, marked });
       }
     }
     if (groups.length > 1) {
@@ -188,6 +195,9 @@ export function arrange(tree: TreeData, root: string, spacing: Spacing, mode: 'w
         for (const id of nearestAncestors(tree, component[0])) central.add(group.get(id)!);
         seed(anchor);
         alignRows(rows, GAP, central);
+        if (selection?.selectedId && componentOf.get(selection.selectedId) === component) {
+          alignSelection(group.get(selection.selectedId)!, rows, GAP, CW);
+        }
       } else alignRows(rows, GAP);
     }
     const left = Math.min(...groups.map((g) => g.x - g.w / 2)),
@@ -279,5 +289,48 @@ function alignRows(rows: Map<number, Group[]>, gap: number, central?: Set<Group>
       if (round < (central ? 12 : 8)) row.sort((a, b) => a.target - b.target || a.x - b.x);
       separate(row, gap);
     }
+  }
+}
+
+// Work outward from the selected generation. A parent should sit above
+// their child's card and siblings should share the space below their parents.
+// Partners move as a unit. Leave compact rows and the selected row alone.
+function alignSelection(anchor: Group, rows: Map<number, Group[]>, gap: number, cardWidth: number) {
+  const levels = [...rows.keys()].sort((a, b) => Math.abs(a - anchor.y) - Math.abs(b - anchor.y));
+  for (const y of levels) {
+    if (y === anchor.y) continue;
+    const inner = y - Math.sign(y - anchor.y);
+    const row = rows.get(y)!;
+    const branch: Group[] = [];
+    const others: Group[] = [];
+    let stretched = false;
+    for (const g of row) {
+      let sum = 0, count = 0;
+      for (const { g: neighbor, d, marked } of g.links) {
+        if (!marked || neighbor.y !== inner) continue;
+        const joint = neighbor.x + d;
+        if (Math.abs(joint - g.x) > 2 * cardWidth) stretched = true;
+        sum += joint;
+        count++;
+      }
+      g.weight = 1;
+      g.target = count ? sum / count : g.x;
+      if (count) branch.push(g);
+      else others.push(g);
+    }
+    if (!stretched) continue;
+
+    // First fit related groups around the actual connector junctions.
+    // Keep that block together when making room in the surrounding row.
+    branch.sort((a, b) => a.target - b.target || a.x - b.x);
+    separate(branch, gap);
+    const center = (branch[0].x + branch.at(-1)!.x) / 2;
+    const split = others.findIndex((g) => g.x > center);
+    for (const g of branch) {
+      g.target = g.x;
+      g.weight = 24;
+    }
+    const index = split < 0 ? others.length : split;
+    separate(others.slice(0, index).concat(branch, others.slice(index)), gap);
   }
 }

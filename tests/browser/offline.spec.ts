@@ -1427,6 +1427,37 @@ test('whole tree draws the highlighted lines to the last generation in both dire
   await expect(p.locator('.lineage-lines, .card.ancestor, .card.descendant')).toHaveCount(0);
 });
 
+test('selecting a distant branch pulls its parents closer and clearing restores the overview', async ({ page: p }) => {
+  await p.locator('.welcome .btn-ghost').click();
+  const positions = () => p.locator('.card').evaluateAll((cards) =>
+    cards.map((card) => card.getAttribute('transform')),
+  );
+  const before = await positions();
+  const selected = p.locator('.card[aria-label^="Daryna "]');
+  const childPosition = await selected.getAttribute('transform');
+  await selected.click();
+  await expect(selected).toHaveClass(/selected/);
+  await expect(selected).toHaveAttribute('transform', childPosition!);
+  await expect(p.locator('.card.ancestor')).toHaveCount(16);
+  const gap = await p.locator('.card').evaluateAll((cards) => {
+    const x = (name: string) => {
+      const card = cards.find((el) => el.getAttribute('aria-label')!.startsWith(name)) as SVGGElement;
+      return card.transform.baseVal.getItem(0).matrix.e;
+    };
+    const width = cards[0].querySelector<SVGRectElement>('.card-bg')!.width.baseVal.value;
+    return Math.abs(x('Olha Tkachenko') - (x('Serhii ') + x('Halyna ')) / 2) / width;
+  });
+  expect(gap).toBeLessThan(2);
+  const grouped = await positions();
+  await p.goBack();
+  await expect.poll(positions).toEqual(before);
+  await p.goForward();
+  await expect.poll(positions).toEqual(grouped);
+  await p.locator('.editor-head-actions button').last().click();
+  await expect.poll(positions).toEqual(before);
+  await expect(p.locator('.toolbar-buttons > button').first()).toBeDisabled();
+});
+
 test('a tree profile link frames the person and both ancestral branches beside the editor', async ({
   page: p,
 }) => {

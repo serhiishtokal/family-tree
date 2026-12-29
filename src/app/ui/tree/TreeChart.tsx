@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { layoutArtAncestors, layoutArtFull, layoutArtTree, type ArtTreeLayout } from '../../layout/artTreeLayout';
 import { layoutArtGrove } from '../../layout/artGroveLayout';
 import { countDescendants, descendantRoots } from '../../model/generations';
-import { lineage, lineageLines, nearestAncestors, type LineageRole } from '../../layout/lineage';
+import { lineage, lineageLines, nearestAncestors, type Lineage, type LineageRole } from '../../layout/lineage';
 import { layoutButterfly } from '../../layout/butterflyLayout';
 import { FAN_CENTER_R, layoutCircle, layoutFan, type FanSegment } from '../../layout/fanLayout';
 import { layoutAll, layoutAncestors, layoutDescendants, layoutFamily } from '../../layout/treeLayout';
@@ -40,6 +40,9 @@ export function TreeChart() {
   const focus = focusId && tree.people[focusId] ? focusId : tree.rootPersonId;
 
   const horizontal = view.horizontal && ROTATABLE.includes(view.chart);
+  const highlight = useUi((s) => s.highlight);
+  const trace = useMemo(() => lineage(tree, highlight ? undefined : selectedId), [tree, selectedId, highlight]);
+  const selection = view.chart === 'all' && trace.selectedId ? trace : undefined;
   const layout = useMemo(
     () =>
       focus
@@ -47,15 +50,14 @@ export function TreeChart() {
             mode: view.artMode,
             up: view.artUp,
             descRoot: view.artDescRoot?.focus === focus ? view.artDescRoot.root : undefined,
-          })
+          }, selection)
         : null,
-    [tree, view.chart, focus, view.up, view.down, horizontal, view.artMode, view.artUp, view.artDescRoot],
+    [tree, view.chart, focus, view.up, view.down, horizontal, view.artMode, view.artUp, view.artDescRoot, selection],
   );
 
   const { add, dialog } = useAddRelative();
   const nameOf = useNameOf();
   const tints = useTints(tree, focus, view.color);
-  const highlight = useUi((s) => s.highlight);
 
   // Мини-карта: упрощённые прямоугольники карточек (для веера не нужна — он компактный)
   const minimap = useMemo<MinimapRect[] | undefined>(
@@ -68,8 +70,7 @@ export function TreeChart() {
     [layout, tints],
   );
 
-  // Keep the layout stable on an ordinary click. The camera can reveal
-  // the highlighted branch without moving cards relative to each other.
+  // Frame the nearest ancestors even when the highlighted line is much longer.
   const branch = useMemo(() => {
     if (view.chart !== 'all' || layout?.kind !== 'cards' || !focus || highlight) return;
     const id = selectedId ?? focus;
@@ -110,11 +111,11 @@ export function TreeChart() {
       >
         {(vp) =>
           layout.kind === 'fan' ? (
-            <FanContent tree={tree} fan={layout.fan} selectedId={selectedId} tints={tints} />
+            <FanContent tree={tree} fan={layout.fan} selectedId={selectedId} trace={trace} tints={tints} />
           ) : layout.kind === 'art' ? (
-            <ArtTreeContent tree={tree} layout={layout.art} vp={vp} selectedId={selectedId} focusId={focus} tints={tints} onQuickAdd={add} />
+            <ArtTreeContent tree={tree} layout={layout.art} vp={vp} selectedId={selectedId} trace={trace} focusId={focus} tints={tints} onQuickAdd={add} />
           ) : (
-            <CardsContent tree={tree} chart={layout.chart} vp={vp} selectedId={selectedId} focusId={focus} onQuickAdd={add} tints={tints} />
+            <CardsContent tree={tree} chart={layout.chart} vp={vp} selectedId={selectedId} trace={trace} focusId={focus} onQuickAdd={add} tints={tints} />
           )
         }
       </PanZoom>
@@ -245,6 +246,7 @@ export function computeLayout(
   down: number,
   horizontal = false,
   art: ArtOptions = { mode: 'ancestors', up: 7 },
+  selection?: Lineage,
 ): Computed {
   if (chart === 'fan' || chart === 'circle') {
     const fan = chart === 'fan' ? layoutFan(tree, focus, up) : layoutCircle(tree, focus, down);
@@ -277,7 +279,7 @@ export function computeLayout(
     chart === 'closeFamily' || chart === 'singleTree'
       ? classicLayout(tree, focus, chart === 'singleTree')
       : chart === 'all'
-        ? layoutAll(tree, focus, horizontal)
+        ? layoutAll(tree, focus, horizontal, selection)
         : chart === 'butterfly'
           ? layoutButterfly(tree, focus, up, down)
           : chart === 'ancestors'
@@ -347,6 +349,7 @@ export function CardsContent({
   chart,
   vp,
   selectedId,
+  trace = lineage(tree),
   focusId,
   print = false,
   onQuickAdd,
@@ -356,6 +359,7 @@ export function CardsContent({
   chart: ChartLayout;
   vp: Viewport;
   selectedId?: string;
+  trace?: Lineage;
   focusId: string;
   /** Для печати: без выделения, значков замечаний и упрощения */
   print?: boolean;
@@ -368,7 +372,6 @@ export function CardsContent({
   const onCardClick = useCardClick(selectedId);
   const highlight = useUi((s) => s.highlight);
   const pathIds = useMemo(() => (highlight && !print ? new Set(highlight.ids) : null), [highlight, print]);
-  const trace = useMemo(() => lineage(tree, print || highlight ? undefined : selectedId), [tree, selectedId, print, highlight]);
   // A single selection may span thousands of links. Batch them by stroke
   // so panning and zooming don't rebuild an SVG element per connector.
   const traced = useMemo(() => {
@@ -656,11 +659,13 @@ export function FanContent({
   tree,
   fan,
   selectedId,
+  trace = lineage(tree),
   tints,
 }: {
   tree: TreeData;
   fan: ReturnType<typeof layoutFan>;
   selectedId?: string;
+  trace?: Lineage;
   tints?: Map<string, string>;
 }) {
   const tintStyle = (id: string) => {
@@ -669,8 +674,6 @@ export function FanContent({
   };
   const { t } = useTranslation();
   const root = tree.people[fan.rootId];
-  const highlight = useUi((s) => s.highlight);
-  const trace = useMemo(() => lineage(tree, highlight ? undefined : selectedId), [tree, selectedId, highlight]);
   return (
     <>
       {fan.segments.map((s) => {
