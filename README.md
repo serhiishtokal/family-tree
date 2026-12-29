@@ -1,10 +1,10 @@
-# Family Tree 2
+# Family Tree 2.0.0
 
 Family Tree is an offline genealogy editor in one HTML file. The editor, charts, family book and research tools all use the same open archive. Select a person, edit a fact and switch views to see the change. Undo and redo work across the archive.
 
-**This branch contains the version 2 review build.** Open [FamilyTree.html](./FamilyTree.html) locally to try it. The [published website](https://serhiishtokal.github.io/family-tree/) and the [latest released HTML file](https://github.com/serhiishtokal/family-tree/releases/latest/download/FamilyTree.html) follow the [release history](https://github.com/serhiishtokal/family-tree/releases) and can differ from this branch.
+[Open Family Tree](https://serhiishtokal.github.io/family-tree/) or [download FamilyTree.html](https://github.com/serhiishtokal/family-tree/releases/latest/download/FamilyTree.html) and open it in a browser to work offline. The app starts empty. Save your family records in a separate archive. [See the release history](https://github.com/serhiishtokal/family-tree/releases).
 
-**File support is limited to the current archive format.** The app opens version 2 `.familytree` files. There is no migration or compatibility mode for previous archives, browser copies or other products’ native files. GEDCOM is the exchange format.
+**Version 2 opens only version 2 `.familytree` archives.** Keep your original backups. To open a version 1 archive, use [Family Tree 1.1.0](https://github.com/serhiishtokal/family-tree/releases/tag/v1.1.0). GEDCOM is available for exchanging records, but some attachments and app-specific details may be lost.
 
 **Українською** — відкрийте локальний файл `FamilyTree.html` та виберіть «Українська». Створіть дерево, відкрийте архів `.familytree` версії 2 або імпортуйте файл GEDCOM. Перш ніж закрити вкладку, натисніть «Зберегти». Усі дерева, фотографії та вкладення зберігаються в одному архіві.
 
@@ -98,7 +98,7 @@ Update the version in the package manifest and lockfile, rebuild, and commit the
 
 After a successful release, the workflow downloads the latest `FamilyTree.html` asset and checks that it matches the verified application byte for byte. Only this file is deployed to GitHub Pages as `index.html`. The `github-pages` deployment environment allows the `main` branch and `v*` tags. To republish without creating another release, run **Verify offline editor** on `main` with **Republish the latest release to GitHub Pages from main** selected. The same file comparison applies.
 
-Before switching to a new version, export any changes from the open tab. Open the new application and load your latest archive. Keep a separate copy of the previous backup.
+Before switching to a new version, save changes from the open tab and keep a separate backup. Check the release notes for archive format changes.
 
 ## Acknowledgments
 
