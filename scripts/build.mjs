@@ -38,11 +38,14 @@ export async function compile(development = false) {
   ]);
   const notices = ['jszip', 'pako', 'KinMap']
     .map((n) => read('licenses/' + n + '.LICENSE.txt'))
+    .concat('react-router\n' + read('node_modules/react-router/LICENSE.md'))
     .concat(
       [
         'react',
         'react-dom',
         'scheduler',
+        'cookie',
+        'set-cookie-parser',
         'i18next',
         'react-i18next',
         'lucide-react',

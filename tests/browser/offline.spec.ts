@@ -280,7 +280,7 @@ test('Ukrainian preference, help and interface text stay separate from genealogy
   await expect(dialog(p)).toContainText('.familytree');
   await p.keyboard.press('Escape');
   await p.locator('.settings>button').click();
-  await p.locator('.settings-popover').getByText('English').click();
+  await p.locator('.settings-options').getByText('English').click();
   await p.keyboard.press('Escape');
   await expect(p.locator('.tab-panel textarea').last()).toHaveValue('Add father');
   await nav(p, 'Media');
@@ -595,7 +595,7 @@ test('example deep links choose Ukrainian or fall back to English', async ({ pag
 const focusControls = (p: Page) => ({
   back: p.locator('.navigation-tools').getByRole('button', { name: 'Back', exact: true }),
   forward: p.locator('.navigation-tools').getByRole('button', { name: 'Forward', exact: true }),
-  home: p.locator('.navigation-tools').getByRole('button', { name: 'Home person' }),
+  home: p.locator('.navigation-tools').getByRole('button', { name: 'Center on starting person' }),
   focus: p.locator('.card.focus'),
   picker: p.locator('.view-picker select'),
   search: p.locator('.tree-search input'),
@@ -614,13 +614,13 @@ async function chartPosition(p: Page) {
   });
 }
 
-test('focus history restores both chart positions and zoom across profile resizing and Home', async ({
+test('focus history restores both chart positions and zoom across profile resizing and recentering', async ({
   page: p,
 }) => {
   await p.locator('.welcome .btn-ghost').click();
   const { back, forward, home, focus, picker, canvas } = focusControls(p);
   await picker.selectOption('closeFamily');
-  await expect(back).toBeDisabled();
+  await expect(back).toHaveAttribute('title', 'Back · Home');
   await expect(forward).toBeDisabled();
   await canvas.press('+');
   await canvas.press('ArrowDown');
@@ -638,7 +638,7 @@ test('focus history restores both chart positions and zoom across profile resizi
   await expect(focus).toContainText('Oleksii');
   await expect(p.locator('.editor')).toHaveCount(0);
   await expect.poll(() => chartPosition(p)).toEqual(first);
-  await expect(back).toBeDisabled();
+  await expect(back).toHaveAttribute('title', 'Back · Home');
   await expect(forward).toHaveAttribute('title', /Serhii/);
   await forward.click();
   await expect(focus).toContainText('Serhii');
@@ -653,14 +653,14 @@ test('focus history restores both chart positions and zoom across profile resizi
   await expect.poll(() => chartPosition(p)).toEqual(second);
 });
 
-test('focus history skips selection, stays independent of undo, and drops the forward path on a new focus', async ({
+test('focus history combines a preview with centering, stays independent of undo, and drops the forward path on a new focus', async ({
   page: p,
 }) => {
   await p.locator('.welcome .btn-ghost').click();
   const { back, forward, focus, search } = focusControls(p);
   await save(p);
   await p.locator('.card[aria-label^="Serhii "]').click();
-  await expect(back).toBeDisabled();
+  await expect(back).toHaveAttribute('title', /Oleksii/);
   await p.locator('.editor-head-actions [aria-label="Center chart"]').click();
   await expect(focus).toContainText('Serhii');
   await p.locator('.card[aria-label^="Ivan "]').first().dblclick();
@@ -685,7 +685,7 @@ test('focus history skips selection, stays independent of undo, and drops the fo
   await expect(focus).toContainText('Serhii');
   await back.click();
   await expect(focus).toContainText('Oleksii');
-  await expect(back).toBeDisabled();
+  await expect(back).toHaveAttribute('title', 'Back · Home');
   await redo(p);
   await expect(focus).toContainText('Oleksii');
 });
@@ -700,7 +700,7 @@ test('focus history skips deleted people, respects undo and resets on switching 
   await p.locator('.card[aria-label^="Tree "]').click();
   await p.locator('.editor-head-actions .icon-btn-danger').click();
   await dialog(p).locator('.btn-danger').click();
-  await expect(back).toBeDisabled();
+  await expect(back).toHaveAttribute('title', 'Back · Home');
   await undo(p);
   await expect(back).toBeEnabled();
   await back.click();
@@ -709,7 +709,7 @@ test('focus history skips deleted people, respects undo and resets on switching 
   await p.locator('#add-ged').setInputFiles(gedFile(child.replace('Tree /Example/', 'Second /Example/')));
   await accept(p);
   await expect(focus).toContainText('Second');
-  await expect(back).toBeDisabled();
+  await expect(back).toHaveAttribute('title', 'Back · Home');
   await expect(forward).toBeDisabled();
   await p.locator('.tree-selector select').selectOption({ index: 1 });
   await expect(focus).toContainText('Tree');
@@ -725,7 +725,7 @@ test('mobile focus history in Ukrainian restores a dragged chart and stays out o
   const { focus } = focusControls(p);
   const back = p.locator('.navigation-tools').getByRole('button', { name: 'Назад', exact: true });
   const forward = p.locator('.navigation-tools').getByRole('button', { name: 'Вперед', exact: true });
-  await expect(back).toBeDisabled();
+  await expect(back).toHaveAttribute('title', 'Назад · Головна');
   const box = await p.locator('.card[aria-label^="River "]').boundingBox();
   const x = box!.x + box!.width / 2;
   const y = box!.y + box!.height / 2;
@@ -747,7 +747,7 @@ test('mobile focus history in Ukrainian restores a dragged chart and stays out o
   const result = await save(p);
   await p.reload();
   await open(p, result.bytes);
-  await expect(focus).toContainText('Tree');
+  await expect(focus).toContainText('River');
   await expect(back).toBeDisabled();
   await expect(forward).toBeDisabled();
   expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
@@ -1042,4 +1042,218 @@ test('a late import from the welcome screen cannot replace a tree started in the
   await expect(p.locator('.tree-name')).toHaveValue('Current archive');
   await expect(p.locator('dialog[open]')).toHaveCount(0);
   await expect(p.locator('.tree-selector option')).toHaveCount(2);
+});
+
+test('native history and toolbar arrows share routes, with no extra stops for pan or typing', async ({
+  page: p,
+}) => {
+  await expect(p).toHaveURL(app + '#/');
+  await p.getByText('Try an example').click();
+  await expect(p).toHaveURL(app + '#/tree');
+  const { canvas, back, forward } = focusControls(p);
+  const count = await p.evaluate(() => history.length);
+  await canvas.press('+');
+  await canvas.press('ArrowDown');
+  const position = await chartPosition(p);
+  await p.locator('.tree-search input').fill('Example search');
+  await p.locator('.tree-search input').blur();
+  expect(await p.evaluate(() => history.length)).toBe(count);
+  await nav(p, 'People');
+  await expect(p).toHaveURL(app + '#/people');
+  const search = p.locator('.people-panel input[type=search]');
+  await search.fill('Kovalenko');
+  await p.locator('.people-filters select').last().selectOption('year');
+  const list = p.locator('.people-list');
+  await list.evaluate((node) => (node.scrollTop = 95));
+  await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBe(95);
+  const row = p.locator('.person-row').nth(6);
+  await row.click();
+  const person = await p.inputValue('#field-given');
+  await expect(p).toHaveURL(/#\/people\/P[a-z0-9]{12}$/);
+  await tab(p, /Life/);
+  const url = p.url();
+  const locationData = await p.evaluate(() => JSON.stringify([location.hash, history.state, document.title]));
+  for (const privateText of ['Kovalenko', person, 'Example search'])
+    expect(locationData).not.toContain(privateText);
+  await nav(p, 'Reports');
+  await expect(p).toHaveURL(app + '#/reports');
+  await p.goBack();
+  await expect(p).toHaveURL(url);
+  await expect(p.locator('#field-email')).toBeVisible();
+  await expect(search).toHaveValue('Kovalenko');
+  await expect(p.locator('.people-filters select').last()).toHaveValue('year');
+  await back.click();
+  await expect(p).toHaveURL(app + '#/people');
+  await expect(p.locator('#field-given')).toHaveCount(0);
+  await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBe(95);
+  await p.goBack();
+  await expect(p).toHaveURL(app + '#/tree');
+  await expect.poll(() => chartPosition(p)).toEqual(position);
+  await expect(p.locator('.tree-search input')).toHaveValue('Example search');
+  await forward.click();
+  await expect(p).toHaveURL(app + '#/people');
+  await p.goForward();
+  await expect(p).toHaveURL(url);
+  await tab(p, /Main/);
+  await expect(p.locator('#field-given')).toHaveValue(person);
+  await nav(p, 'Media');
+  await expect(forward).toBeDisabled();
+});
+
+test('Home and logo preserve unsaved edits, date drafts, and undo while an untouched example exits immediately', async ({
+  page: p,
+}) => {
+  await p.getByText('Try an example').click();
+  const wouldWarn = () =>
+    p.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  expect(await wouldWarn()).toBe(false);
+  await p.getByText('Exit example').click();
+  await expect(p.getByText('Try an example')).toBeVisible();
+  await load(p);
+  await p.locator('.card.focus').click();
+  await p.locator('#field-given').fill('First revision');
+  await p.locator('.brand').click();
+  await expect(p).toHaveURL(app + '#/');
+  await expect(p.getByText('Resume', { exact: true })).toBeVisible();
+  expect(await wouldWarn()).toBe(true);
+  await p.getByText('Resume', { exact: true }).click();
+  await expect(p.locator('#field-given')).toHaveValue('First revision');
+  await p.locator('#field-birth-date').fill('13 May 1972');
+  await p.goBack();
+  await expect(p).toHaveURL(app + '#/tree');
+  await p.goForward();
+  await expect(p.locator('#field-birth-date')).toHaveValue(/1972/);
+  await p.getByRole('button', { name: 'Home', exact: true }).click();
+  await p.getByText('Close archive').click();
+  await expect(dialog(p)).toContainText('Save first');
+  await p.keyboard.press('Escape');
+  await p.getByText('Resume', { exact: true }).click();
+  await undo(p);
+  await expect(p.locator('#field-birth-date')).not.toHaveValue(/1972/);
+  await expect(p.locator('#field-given')).toHaveValue('First revision');
+});
+
+test('after refresh a profile bookmark requests the archive and opens only a matching person', async ({
+  page: p,
+}) => {
+  await load(p, sibling);
+  await nav(p, 'People');
+  await p.locator('.person-row').filter({ hasText: 'River' }).click();
+  const backup = await save(p);
+  const url = p.url();
+  await p.reload();
+  await expect(p.locator('.welcome')).toContainText('Open your archive to continue to People');
+  await open(p, backup.bytes);
+  await expect(p.locator('#field-given')).toHaveValue('River');
+  await expect(p).toHaveURL(url);
+  await p.reload();
+  await p.locator('#import-file').setInputFiles(gedFile(child));
+  await accept(p);
+  await expect(p).toHaveURL(app + '#/people');
+  await expect(p.locator('.person-row')).toHaveCount(1);
+  await expect(p.locator('#field-given')).toHaveCount(0);
+});
+
+test('calendar, timeline, media, sources and settings restore their state across browser navigation', async ({
+  page: p,
+}) => {
+  await load(p);
+  await nav(p, 'Calendar');
+  await p.locator('.cal-month-title + button').click();
+  const month = await p.locator('.cal-month-title').innerText();
+  await nav(p, 'Timeline');
+  await p.locator('.timeline-bar select').selectOption('line');
+  await p.locator('.timeline-zoom button').last().click();
+  await nav(p, 'Media');
+  await p.locator('.collection-search').fill('private search');
+  await nav(p, 'Sources');
+  await p.locator('.collection-search').fill('Sample');
+  await p.locator('.source-card summary').first().click();
+  await p.locator('.source-link').first().click();
+  await expect(p.locator('.records')).toBeVisible();
+  await p.goBack();
+  await expect(p).toHaveURL(app + '#/sources');
+  await expect(p.locator('.source-link')).toBeVisible();
+  await expect(p.locator('.collection-search')).toHaveValue('Sample');
+  await p.goBack();
+  await expect(p).toHaveURL(app + '#/media');
+  await expect(p.locator('.collection-search')).toHaveValue('private search');
+  await p.goBack();
+  await expect(p).toHaveURL(app + '#/timeline');
+  await expect(p.locator('.timeline-bar select')).toHaveValue('line');
+  await p.goBack();
+  await expect(p).toHaveURL(app + '#/calendar');
+  await expect(p.locator('.cal-month-title')).toHaveText(month);
+  await p.locator('.settings button').click();
+  await expect(p).toHaveURL(app + '#/settings');
+  await p.goBack();
+  await expect(p.locator('.cal-month-title')).toHaveText(month);
+});
+
+test('mobile Back closes a profile before going Home and never discards changes on Exit example', async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 375, height: 720 });
+  await p.locator('.welcome-language').selectOption('uk');
+  await p.locator('.welcome .btn-ghost').click();
+  await p.locator('.card.focus').click();
+  await p.fill('#field-given', 'Тест');
+  await p.goBack();
+  await expect(p.locator('.card.focus')).toBeVisible();
+  await p.goBack();
+  await expect(p).toHaveURL(app + '#/');
+  await p.getByText('Продовжити', { exact: true }).click();
+  await p.goForward();
+  await expect(p.locator('#field-given')).toHaveValue('Тест');
+  await p.getByText('Вийти з прикладу').click();
+  await expect(dialog(p)).toBeVisible();
+  await p.keyboard.press('Escape');
+  await expect(p.locator('#field-given')).toHaveValue('Тест');
+  expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test('Back keeps a partially entered relative in its form until the user finishes or cancels', async ({
+  page: p,
+}) => {
+  await load(p);
+  await p.locator('.parent-slots .father').click();
+  const field = dialog(p).locator('input').first();
+  await field.fill('Unfinished');
+  await p.goBack();
+  await expect(p).toHaveURL(app + '#/tree');
+  await expect(field).toHaveValue('Unfinished');
+  await accept(p);
+  await expect(p.locator('.canvas')).toContainText('Unfinished');
+});
+
+test('phone navigation shows the chosen section and restores the profile with browser Back', async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 360, height: 700 });
+  await p.locator('.welcome .btn-ghost').click();
+  await p.locator('.card.focus').click();
+  await expect(p.locator('#field-given')).toHaveValue('Oleksii');
+  await nav(p, 'People');
+  await expect(p.locator('.people-panel')).toBeVisible();
+  await expect(p).toHaveURL(app + '#/people');
+  await p.goBack();
+  await expect(p.locator('#field-given')).toHaveValue('Oleksii');
+});
+
+test('an archive with several trees reopens a bookmarked person in the matching tree', async ({
+  page: p,
+}) => {
+  await load(p, sibling);
+  await nav(p, 'People');
+  await p.locator('.person-row').filter({ hasText: 'River' }).click();
+  const bookmark = p.url();
+  await menu(p, /Add another tree/);
+  await dialog(p).locator('input').fill('Other');
+  await accept(p);
+  const bytes = (await save(p)).bytes;
+  await p.goto('about:blank');
+  await p.goto(bookmark);
+  await open(p, bytes);
+  await expect(p.locator('#field-given')).toHaveValue('River');
+  await expect(p.locator('.tree-name')).toHaveValue('Example');
 });

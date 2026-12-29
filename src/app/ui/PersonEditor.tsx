@@ -1,4 +1,5 @@
 import { ArrowLeft, ChevronsDown, ChevronsUp, Crosshair, Star, Trash, X } from 'lucide-react';
+import { usePageScroll, usePageState } from '../state/pages';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { knownGenerations } from '../model/generations';
@@ -35,9 +36,10 @@ export function PersonEditor() {
   const focusId = useApp((s) => s.session!.focusId);
   const view = useView();
   const nameOf = useNameOf();
+  const scroll = usePageScroll<HTMLElement>('editor-' + selectedId);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const tab = useApp((s) => s.session!.tab);
-  const [showBirthSurname, setShowBirthSurname] = useState(false);
+  const [showBirthSurname, setShowBirthSurname] = usePageState('birthSurname-' + selectedId, false);
   const setTab = (x: Tab) => {
     select(selectedId, x);
   };
@@ -84,7 +86,7 @@ export function PersonEditor() {
   ];
 
   return (
-    <section className="editor" key={id}>
+    <section className="editor" key={id} ref={scroll}>
       <div className="editor-head">
         <div className="editor-title">
           <Avatar person={person} size={52} />

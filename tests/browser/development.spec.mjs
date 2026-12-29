@@ -37,5 +37,11 @@ test('React Strict Mode runs chart changes and profile edits without diagnostics
     await page.locator('.view-bar').getByRole('tab', { name: view, exact: true }).click();
   }
   await expect(page.locator('#field-given')).toHaveValue('Example');
+  await page.goBack();
+  await expect(page).toHaveURL(url + '#/reports');
+  await page.goForward();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await page.getByText('Resume', { exact: true }).click();
+  await expect(page.locator('#field-given')).toHaveValue('Example');
   expect(errors).toEqual([]);
 });

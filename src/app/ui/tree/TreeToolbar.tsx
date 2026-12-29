@@ -1,3 +1,4 @@
+import { usePageState, usePageScroll } from '../../state/pages';
 import {
   ArrowDownFromLine,
   ArrowUpFromLine,
@@ -100,6 +101,7 @@ const GENS = Array.from({ length: GEN_MAX - GEN_MIN + 1 }, (_, i) => GEN_MIN + i
 export function TreeToolbar() {
   const { t } = useTranslation();
   const view = useView();
+  const scroll = usePageScroll<HTMLDivElement>("tools");
   // «Дерево»: предки и «полный» — свой счётчик поколений (по умолчанию 7), «весь род» — без ограничения
   const isArt = view.chart === 'tree';
   const artAnc = isArt && (view.artMode === 'ancestors' || view.artMode === 'full');
@@ -111,7 +113,7 @@ export function TreeToolbar() {
   const rotatable = ROTATABLE.includes(view.chart);
 
   return (
-    <div className="tree-toolbar">
+    <div className="tree-toolbar" ref={scroll}>
       <ViewPicker />
       <ShowMenu />
       {rotatable && (
@@ -296,7 +298,7 @@ function PersonSearch() {
   const { t } = useTranslation();
   const people = useApp((s) => s.session!.history.present.active.people);
   const nameOf = useNameOf();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = usePageState('search', '');
   const [open, setOpen] = useState(false);
 
   const search = useDeferredValue(query);

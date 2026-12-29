@@ -1,5 +1,5 @@
 import { Star, UserPlus } from 'lucide-react';
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { addPerson } from '../model/ops';
 import { approxYear } from '../model/dates';
@@ -7,6 +7,7 @@ import { matchesQuery, sortKey, parentFamiliesOf, unionsOf, isLiving } from '../
 import type { PersonId, TreeData } from '../model/types';
 import { apply, getState, select, useApp } from '../state/store';
 import { lifespan, useNameOf } from './format';
+import { usePageState, usePageScroll } from '../state/pages';
 import { Avatar } from './media';
 
 export function PeopleList() {
@@ -14,11 +15,12 @@ export function PeopleList() {
   const tree = useApp((s) => s.session!.history.present.active);
   const selectedId = useApp((s) => s.session!.selectedId);
   const nameOf = useNameOf();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = usePageState('query', '');
 
-  const [filter, setFilter] = useState('all');
-  const [sort, setSort] = useState('name');
-  const [page, setPage] = useState(0);
+  const [filter, setFilter] = usePageState('filter', 'all');
+  const [sort, setSort] = usePageState('sort', 'name');
+  const [page, setPage] = usePageState('page', 0);
+  const scroll = usePageScroll<HTMLUListElement>('people');
   const search = useDeferredValue(query);
   const people = useMemo(
     () =>
@@ -124,7 +126,7 @@ export function PeopleList() {
               </button>
             </div>
           )}
-          <ul key={current} className="people-list">
+          <ul key={current} ref={scroll} className="people-list">
             {people.slice(current * 100, current * 100 + 100).map((p) => (
               <li key={p.id}>
                 <button

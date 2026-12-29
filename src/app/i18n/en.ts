@@ -10,6 +10,17 @@ type DropRuPlurals<T> = {
 export type EnDictionary = DropRuPlurals<Dictionary>;
 
 export const en: EnDictionary = {
+  nav: {
+    home: "Home",
+    example: "Example tree",
+    exit: "Exit example",
+    resume: "Resume",
+    current: "Open archive",
+    open: "Your tree is still open in this tab.",
+    unsaved: "You have unsaved changes. Resume to save them before leaving this tab.",
+    switch: "Close this archive to open, import or create another tree.",
+    reopen: "Open your archive to continue to {{page}}.",
+  },
   library: {
   pause:"Pause autosave",autosave:"Enable file autosave",
   "sources": "Sources",
@@ -38,7 +49,7 @@ export const en: EnDictionary = {
   "recoveryInfo": "Keep this entire archive and up to ten snapshots on this device. Use only on a trusted device. Delete copies from the welcome screen.",
   "enable": "Enable recovery",
   "failed": "Save failed",
-  "home": "Home person",
+  "home": "Center on starting person",
   "reset": "Reset zoom",
   "filter": "Filter people",
   "sort": "Sort people",
@@ -52,7 +63,7 @@ export const en: EnDictionary = {
   "addRelative": "Add relative",
   "edit": "Edit person",
   "existing": "Existing person",
-  "help": "Save writes all trees, photos and attachments into one .familytree file. Export HTML to take the app and data together. On each card, use the pencil to edit, the camera for photos and + to add or link relatives. Open Records to attach files and review sources. Use the arrows beside Home to revisit people at the same zoom and position."
+  "help": "Save writes all trees, photos and attachments into one .familytree file. Export HTML to take the app and data together. On each card, use the pencil to edit, the camera for photos and + to add or link relatives. Open Records to attach files and review sources. Use Home to pause and resume your work. The arrows follow your browser history, including pages and people. The crosshair centers the chart on the starting person."
 },
   app: {
     tagline: 'A family tree that stays with you',

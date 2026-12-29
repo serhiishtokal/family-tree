@@ -22,10 +22,8 @@ export function applyDeepLinkSettings(): DeepLink {
 /** Открыть пример, если в адресе #demo. Адрес очищается, чтобы перезагрузка не создавала копию */
 export async function openDeepLinkDemo(link: DeepLink): Promise<void> {
   if (!link.demo) return;
-  history.replaceState(null, '', window.location.pathname + window.location.search);
   const tree = createExample(i18n.resolvedLanguage);
-  // Сессия появляется сразу, а запись копии в браузер идёт в фоне — карточку открываем, не дожидаясь её
-  const opening = openSession({ tree, key: null, syncedWithFile: false });
+  const opening = openSession({ tree, key: null, example: true, syncedWithFile: false });
   if (link.card && tree.rootPersonId) select(tree.rootPersonId);
   await opening;
 }

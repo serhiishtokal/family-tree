@@ -1059,8 +1059,6 @@ body { font-size: 15px; -webkit-font-smoothing: antialiased; }
 .menu-item:disabled, .menu-list button:disabled { opacity: 0.45; cursor: default; }
 .menu-item-danger, .menu-item-danger svg { color: var(--danger) !important; }
 
-.settings-popover .segmented-full { display: grid; grid-template-columns: 1fr 1fr; }
-.settings-popover { width: 310px; padding: 12px; display: flex; flex-direction: column; gap: 14px; }
 .popover-section { display: flex; flex-direction: column; gap: 8px; }
 .popover-label { font-size: 0.78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -1327,7 +1325,6 @@ kbd {
   .view-bar-end { margin-left: 0; }
   .coach { right: 14px; max-width: none; bottom: 60px; }
   .editor { padding: 14px 16px 32px; }
-  .settings-popover { position: fixed; left: 12px; right: 12px; top: 60px; width: auto; }
   .status-text { max-width: 110px; }
 }
 .form-stack { display: flex; flex-direction: column; gap: 14px; }
@@ -1343,7 +1340,7 @@ kbd {
   .tree-name { flex: 1 1 60px; min-width: 40px; font-size: 0.9rem; }
   .status-text { display: none; }
   .toolbar-buttons .icon-btn, .header .settings .icon-btn { width: 32px; height: 32px; }
-  .view-bar-end { order: 1; margin-left: auto; }
+  .view-bar-end { margin-left: auto; }
   .tree-toolbar { order: 2; flex-basis: 100%; }
   .workspace, .workspace.tree-mode, .workspace.tree-mode.has-selection { grid-template-columns: minmax(0, 1fr); }
   .editor-head { flex-wrap: wrap; }

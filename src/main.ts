@@ -1,4 +1,6 @@
 import { StrictMode, createElement } from 'react';
+import { RouterProvider } from 'react-router/dom';
+import { startRouter } from './app/state/pages';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { captureShell } from './app/file/standalone';
@@ -11,9 +13,9 @@ const link = applyDeepLinkSettings();
 subscribe(() => {
   const session = getState().session;
   syncPhotoUrls(session?.media);
-  document.title = session ? session.history.present.active.name + ' · Family Tree' : 'Family Tree';
 });
+const router = startRouter(() => createElement(App, { embedded }));
 if (!embedded && link.demo) void openDeepLinkDemo(link);
 createRoot(document.getElementById('root')!).render(
-  createElement(StrictMode, null, createElement(App, { embedded })),
+  createElement(StrictMode, null, createElement(RouterProvider, { router })),
 );

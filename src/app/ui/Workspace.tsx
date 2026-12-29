@@ -1,7 +1,5 @@
 import { shortcutKey } from '../lib/keyboard';
 import {
-  ArrowLeft,
-  ArrowRight,
   Library,
   Images,
   Files,
@@ -9,6 +7,7 @@ import {
   FolderTree,
   FileUp,
   Home,
+  Crosshair,
   UserPlus,
   BookOpenText,
   CalendarDays,
@@ -40,25 +39,22 @@ import { supportsFileAccess } from '../file/io';
 import { renameTree } from '../model/ops';
 import {
   apply,
-  closeSession,
-  flush,
-  getState,
   hasUnsavedFileChanges,
   redo,
   saveStandalone,
   toggleAutosave,
   enableRecovery,
   switchTree,
+  select,
   setFocus,
-  navigateFocus,
   saveAsNew,
   saveNow,
   undo,
   useApp,
   type Session,
 } from '../state/store';
-import { openHelp, setHighlight } from '../state/ui';
-import { setView, useView, VIEW_MODES, type ViewMode } from '../state/view';
+import { openHelp } from '../state/ui';
+import { fitsProfileBesideChart, setView, useView, VIEW_MODES, type ViewMode } from '../state/view';
 import { CalendarView, TodayBanner } from './calendar/CalendarView';
 import { ExportGedcomDialog, ImportReportDialog } from './GedcomDialogs';
 import { IssuesButton, IssuesDialog } from './IssuesView';
@@ -67,8 +63,9 @@ import { ConfirmDialog } from './Modal';
 import { CoachHint, FirstPersonDialog } from './Onboarding';
 import { PasswordDialog } from './PasswordDialog';
 import { treesOf } from '../model/archive';
-import { destination } from '../state/navigation';
-import { useNameOf } from './format';
+import { pageTitle } from '../state/navigation';
+import { home as showHome, usePageScroll } from '../state/pages';
+import { useCloseArchive } from './useCloseArchive';
 import { readFile } from '../file/io';
 import { CreateTreeDialog } from './StartScreen';
 import { MediaView, SourcesView } from './ArchiveViews';
@@ -80,7 +77,7 @@ import { SnapshotsDialog } from './SnapshotsDialog';
 import { StatsDialog } from './StatsDialog';
 import { MergeTreesDialog } from './MergeTreesDialog';
 import { BookDialog } from './book/BookDialog';
-import { TopBar } from './TopBar';
+import { HistoryButtons, TopBar } from './TopBar';
 import { TimelineView } from './timeline/TimelineView';
 import { TreeChart } from './tree/TreeChart';
 import { TreeToolbar } from './tree/TreeToolbar';
@@ -91,8 +88,6 @@ const REMIND_AFTER_MIN = 15;
 type DialogName =
   | 'password'
   | 'snapshots'
-  | 'close'
-  | 'discard'
   | 'issues'
   | 'kinship'
   | 'gedcom'
@@ -116,30 +111,6 @@ const MODE_ICON: Record<ViewMode, typeof Network> = {
 };
 const ICON = { size: 18, strokeWidth: 1.75 } as const;
 
-function FocusControls({ session }: { session: Session }) {
-  const { t } = useTranslation();
-  const nameOf = useNameOf();
-  const tree = session.history.present.active;
-  return (['back', 'forward'] as const).map((direction) => {
-    const stop = destination(session.navigation, direction, tree, session.focusId);
-    const label = t(direction === 'back' ? 'tree.goBack' : 'tree.goForward');
-    const Icon = direction === 'back' ? ArrowLeft : ArrowRight;
-    return (
-      <button
-        key={direction}
-        type="button"
-        className="icon-btn"
-        disabled={!stop}
-        aria-label={label}
-        title={stop ? label + ' · ' + nameOf(tree.people[stop.id]) : label}
-        onClick={() => navigateFocus(direction)}
-      >
-        <Icon size={18} />
-      </button>
-    );
-  });
-}
-
 export function Workspace() {
   const { t } = useTranslation();
   const session = useApp((s) => s.session)!;
@@ -147,10 +118,10 @@ export function Workspace() {
   const tree = session.history.present.active;
   const flow = useOpenFlow();
   const trees = treesOf(session.history.present);
-  const title = (m: ViewMode) =>
-    m === 'list' ? t('people.title') : t((['media', 'reports', 'sources'].includes(m) ? 'library.' : 'view.') + m);
+  const title = (m: ViewMode) => t(pageTitle(m));
+  const reportsScroll = usePageScroll<HTMLElement>('reports');
   const count = Object.keys(tree.people).length;
-  const home = () => {
+  const centerRoot = () => {
     setFocus(tree.rootPersonId ?? Object.keys(tree.people)[0]);
     setView({ mode: 'tree', chart: 'family' });
   };
@@ -204,41 +175,12 @@ export function Workspace() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Подсветка пути относится к открытому древу — при закрытии сбрасываем
-  useEffect(() => () => setHighlight(null), [tree.id]);
-
-  // Предупреждение при закрытии вкладки, если файл отстаёт от изменений
-  useEffect(() => {
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedFileChanges()) e.preventDefault();
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, []);
-
   const autosaving = session.autosave && !!session.handle && session.handleWritable;
   const unsavedMinutes = session.unsavedSince ? Math.floor((now - session.unsavedSince) / 60_000) : 0;
   const showReminder =
     session.localCopies && !storageBroken && !autosaving && hasUnsavedFileChanges(session) && unsavedMinutes >= REMIND_AFTER_MIN;
 
-  const close = async () => {
-    const pending = getState().session;
-    if (!pending || pending.savingToFile || pending.token !== session.token) return;
-    if (dialog !== 'discard') {
-      const saved = await flush();
-      const active = getState().session;
-      if (!active || active.token !== pending.token || active.savingToFile) return;
-      if (active.revision !== pending.revision) {
-        setDialog('close');
-        return;
-      }
-      if (!saved && hasUnsavedFileChanges(active)) {
-        setDialog('discard');
-        return;
-      }
-    }
-    closeSession();
-  };
+  const { requestClose, confirmation } = useCloseArchive(session);
 
   const actionButton =
     (menu: boolean) =>
@@ -369,7 +311,7 @@ export function Workspace() {
                     )}
                     {menuItem(Keyboard, t('help.title'), openHelp)}
                     <hr />
-                    {menuItem(LogOut, t('toolbar.closeTree'), () => (hasUnsavedFileChanges() ? setDialog('close') : void close()))}
+                    {menuItem(LogOut, t('toolbar.closeTree'), requestClose)}
                   </div>
                 </>
               )}
@@ -378,6 +320,14 @@ export function Workspace() {
         </div>
       </TopBar>
 
+      {session.example && (
+        <div className="example-bar">
+          <span>{t('nav.example')}</span>
+          <button type="button" className="link-btn" onClick={requestClose} disabled={session.savingToFile}>
+            {t('nav.exit')}
+          </button>
+        </div>
+      )}
       <input
         hidden
         type="file"
@@ -405,6 +355,9 @@ export function Workspace() {
       {hasPeople && <TodayBanner />}
 
       <div className="view-bar">
+        <button type="button" className="home-link" onClick={showHome}>
+          <Home size={17} /> {t('nav.home')}
+        </button>
         <div className="segmented" role="tablist" aria-label={t('view.label')}>
           {VIEW_MODES.map((m) => {
             const Icon = MODE_ICON[m];
@@ -415,7 +368,11 @@ export function Workspace() {
                 role="tab"
                 aria-selected={view.mode === m}
                 className={view.mode === m ? 'active' : ''}
-                onClick={() => setView({ mode: m })}
+                onClick={() => {
+                  // On phones the editor occupies the whole view. Show the requested page.
+                  if (session.selectedId && !fitsProfileBesideChart()) select(undefined);
+                  setView({ mode: m });
+                }}
                 title={title(m)}
                 aria-label={title(m)}
               >
@@ -426,10 +383,10 @@ export function Workspace() {
           })}
         </div>
         <div className="navigation-tools">
-          {hasPeople && <FocusControls session={session} />}
+          <HistoryButtons />
           {hasPeople && (
-            <button className="icon-btn" title={t('library.home')} aria-label={t('library.home')} onClick={home}>
-              <Home size={17} />
+            <button className="icon-btn" title={t('library.home')} aria-label={t('library.home')} onClick={centerRoot}>
+              <Crosshair size={17} />
             </button>
           )}
           <button
@@ -461,7 +418,7 @@ export function Workspace() {
       ) : view.mode === 'media' ? (
         <MediaView key={tree.id} />
       ) : view.mode === 'reports' ? (
-        <section className="collection">
+        <section className="collection" ref={reportsScroll}>
           <h2>{t('library.reports')}</h2>
           <div className="report-grid">
             {report(ChartColumn, t('stats.title'), () => setDialog('stats'))}
@@ -556,29 +513,7 @@ export function Workspace() {
           onClose={() => setDialog(null)}
         />
       )}
-      {(dialog === 'close' || dialog === 'discard') && (
-        <ConfirmDialog
-          key={dialog}
-          title={t('close.title')}
-          text={t(dialog === 'discard' ? 'close.failed' : session.localCopies ? 'close.unsaved' : 'library.temporary')}
-          confirmLabel={t(dialog === 'discard' || !session.localCopies ? 'close.discard' : 'close.confirm')}
-          danger={dialog === 'discard' || !session.localCopies}
-          onClose={() => setDialog(null)}
-          onConfirm={() => void close()}
-          extra={
-            <button
-              type="button"
-              className="btn"
-              onClick={async () => {
-                await saveNow();
-                if (!hasUnsavedFileChanges()) void close();
-              }}
-            >
-              {t('close.saveFirst')}
-            </button>
-          }
-        />
-      )}
+      {confirmation}
     </div>
   );
 }
@@ -596,6 +531,7 @@ function SaveStatus({ session }: { session: Session }) {
   let text: string;
   let hint: string;
   let cls = 'status';
+  if (session.example && session.revision === 0 && !session.fileName && !session.saveError && !session.savingToFile) return null;
   if (session.saveError) {
     icon = <CircleExclamationPoint size={15} />;
     text = t('library.failed');

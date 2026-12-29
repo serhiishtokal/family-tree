@@ -1,4 +1,5 @@
 import { Cake, CalendarPlus, ChevronLeft, ChevronRight, Flame, Heart, X } from 'lucide-react';
+import { usePageState, usePageScroll } from '../../state/pages';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { buildIcs } from '../../file/ics';
@@ -44,7 +45,8 @@ export function CalendarView() {
   const tree = useApp((s) => s.session!.history.present.active);
   const {y,m,d}=todayYMD();
   const today=useMemo(()=>({y,m,d}),[y,m,d]);
-  const [month, setMonth] = useState({ y: today.y, m: today.m });
+  const [month, setMonth] = usePageState('month', { y: today.y, m: today.m });
+  const scroll = usePageScroll<HTMLDivElement>('calendar');
   const [icsOpen, setIcsOpen] = useState(false);
   const text = useOccurrenceText();
   const namesOf = useNamesOf();
@@ -66,7 +68,7 @@ export function CalendarView() {
     });
 
   return (
-    <div className="calendar">
+    <div className="calendar" ref={scroll}>
       <section className="cal-section">
         <div className="cal-head">
           <h2>{t('calendar.upcoming', { days: UPCOMING_DAYS })}</h2>

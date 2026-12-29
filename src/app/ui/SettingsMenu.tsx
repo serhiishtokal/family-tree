@@ -1,48 +1,64 @@
-import { Check, Keyboard, Monitor, Settings } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Check, Home, Keyboard, Monitor, Settings } from 'lucide-react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LANGUAGES, setLanguage } from '../i18n';
 import { THEMES, THEME_SWATCH, useTheme } from '../lib/theme';
 import { closeHelp, openHelp, useUi } from '../state/ui';
+import { go, home, settings, usePages } from '../state/pages';
 import { HelpDialog } from './HelpDialog';
 
-// Кнопка ⚙: язык, тема (с образцами цветов) и справка по клавишам.
 export function SettingsMenu() {
-  const { t, i18n } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const [theme, setTheme] = useTheme();
+  const { t } = useTranslation();
   const helpOpen = useUi((s) => s.helpOpen);
-  const ref = useRef<HTMLDivElement>(null);
-
-  // Закрытие по клику мимо и по Esc
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
+  useTheme();
   return (
-    <div className="settings" ref={ref}>
+    <div className="settings">
       <button
         type="button"
         className="icon-btn"
-        aria-label={t('settings.title')}
         title={t('settings.title')}
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        aria-label={t('settings.title')}
+        onClick={settings}
       >
         <Settings size={20} strokeWidth={1.75} />
       </button>
-      {open && (
-        <div className="popover settings-popover" role="dialog" aria-label={t('settings.title')}>
+      {helpOpen && <HelpDialog onClose={closeHelp} />}
+    </div>
+  );
+}
+
+export function SettingsPage() {
+  const { t, i18n } = useTranslation();
+  const [theme, setTheme] = useTheme();
+  const helpOpen = useUi((s) => s.helpOpen);
+  const { back } = usePages();
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        if (back) go(back.delta);
+        else home();
+      }
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [back]);
+  return (
+    <main className="main settings-page">
+      <section className="welcome">
+        <nav className="settings-nav">
+          {back && (
+            <button className="home-link" type="button" onClick={() => go(back.delta)}>
+              <ArrowLeft size={17} />
+              {t('tree.goBack')}
+            </button>
+          )}
+          <button className="home-link" type="button" onClick={home}>
+            <Home size={17} />
+            {t('nav.home')}
+          </button>
+        </nav>
+        <h1>{t('settings.title')}</h1>
+        <div className="settings-options">
           <div className="popover-section">
             <div className="popover-label">{t('header.language')}</div>
             <div className="segmented segmented-full">
@@ -50,6 +66,7 @@ export function SettingsMenu() {
                 <button
                   key={l.code}
                   type="button"
+                  aria-pressed={i18n.resolvedLanguage === l.code}
                   className={i18n.resolvedLanguage === l.code ? 'active' : ''}
                   onClick={() => setLanguage(l.code)}
                 >
@@ -86,19 +103,12 @@ export function SettingsMenu() {
               ))}
             </div>
           </div>
-          <button
-            type="button"
-            className="menu-item"
-            onClick={() => {
-              setOpen(false);
-              openHelp();
-            }}
-          >
+          <button type="button" className="menu-item" onClick={openHelp}>
             <Keyboard size={16} strokeWidth={1.75} /> {t('help.title')}
           </button>
         </div>
-      )}
+      </section>
       {helpOpen && <HelpDialog onClose={closeHelp} />}
-    </div>
+    </main>
   );
 }

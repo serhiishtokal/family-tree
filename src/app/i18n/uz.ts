@@ -6,6 +6,17 @@ import type { EnDictionary } from './en';
 // Перевод сделан без носителя языка — правки приветствуются.
 
 export const uz: EnDictionary = {
+  nav: {
+    home: "Bosh sahifa",
+    example: "Shajara namunasi",
+    exit: "Namunadan chiqish",
+    resume: "Davom etish",
+    current: "Ochiq arxiv",
+    open: "Shajarangiz bu varaqda ochiq qoladi.",
+    unsaved: "Saqlanmagan o‘zgarishlar bor. Varaqni yopishdan oldin shajaraga qaytib, ularni saqlang.",
+    switch: "Boshqa shajarani ochish, import qilish yoki yaratish uchun bu arxivni yoping.",
+    reopen: "«{{page}}» bo‘limiga o‘tish uchun arxivni oching.",
+  },
   library: {
   pause:"Avtosaqlashni to‘xtatish",autosave:"Faylga avtosaqlash",
   "sources": "Manbalar",
@@ -34,7 +45,7 @@ export const uz: EnDictionary = {
   "recoveryInfo": "Arxiv va o‘ntagacha nusxa brauzerda saqlanadi. Faqat ishonchli qurilmada. Bosh sahifadan o‘chiring.",
   "enable": "Tiklashni yoqish",
   "failed": "Saqlashda xato",
-  "home": "Asosiy shaxs",
+  "home": "Boshlang‘ich shaxsni markazga olish",
   "reset": "Masshtabni tiklash",
   "filter": "Saralash",
   "sort": "Tartiblash",
@@ -48,7 +59,7 @@ export const uz: EnDictionary = {
   "addRelative": "Qarindosh qo‘shish",
   "edit": "Shaxsni tahrirlash",
   "existing": "Mavjud shaxs",
-  "help": ".familytree barcha shajara, surat va fayllarni saqlaydi. HTML ilova va ma’lumotlarni birga saqlaydi. Qalam tahrirlash, kamera suratlar, + qarindoshlar uchun. Fayllar va manbalar yozuvlarda. Asosiy shaxs yonidagi strelkalar avval ko‘rilgan kishilarni o‘sha masshtab va joylashuvda ko‘rsatadi."
+  "help": ".familytree barcha shajara, surat va fayllarni saqlaydi. HTML ilova va ma’lumotlarni birga saqlaydi. Qalam tahrirlash, kamera suratlar, + qarindoshlar uchun. Fayllar va manbalar yozuvlarda. Bosh sahifaga qaytganda shajara ochiq qoladi. Strelkalar brauzer tarixidagi sahifa va shaxslarga qaytaradi. Nishon tugmasi boshlang‘ich shaxsni markazga oladi."
 },
   app: {
     tagline: 'Shajarangiz faqat sizda saqlanadi',

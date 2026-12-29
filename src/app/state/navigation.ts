@@ -1,83 +1,97 @@
-import type { ViewState } from './view';
+import type { PersonTab, Session } from './store';
 import type { HighlightState } from './ui';
-import type { PersonTab } from './store';
-import type { TreeData } from '../model/types';
+import type { ViewMode, ViewState } from './view';
 
-type Layout = Pick<ViewState, 'chart' | 'horizontal' | 'up' | 'down' | 'artMode' | 'artUp' | 'artDescRoot'>;
-
-// Screen offset of the focus from the middle of the canvas. It stays valid
-// when the profile pane opens or the window changes size.
+// The canvas writes its position without re-rendering the rest of the app.
 export interface ChartPosition {
   dx: number;
   dy: number;
   scale: number;
 }
+export interface Navigation {
+  position?: ChartPosition;
+}
+
+export const newNavigation = (position?: ChartPosition): Navigation => ({ position });
+export const positionOf = (navigation: Navigation) => navigation.position;
+export function rememberPosition(navigation: Navigation, position: ChartPosition) {
+  navigation.position = position;
+}
+
+export type Page = 'home' | 'settings' | ViewMode;
+export const paths: Record<Page, string> = {
+  home: '/',
+  settings: '/settings',
+  list: '/people',
+  tree: '/tree',
+  calendar: '/calendar',
+  timeline: '/timeline',
+  sources: '/sources',
+  media: '/media',
+  reports: '/reports',
+};
+
+export function pageTitle(page: Page) {
+  if (page === 'home') return 'nav.home';
+  if (page === 'settings') return 'settings.title';
+  if (page === 'list') return 'people.title';
+  if (page === 'media' || page === 'reports' || page === 'sources') return 'library.' + page;
+  return 'view.' + page;
+}
+
+// Only generated, opaque person keys may appear in bookmarks. Never encode a
+// display name, GEDCOM reference, filename or search query in a URL.
+export function isPersonKey(value?: string): value is string {
+  return !!value && /^P[a-z0-9]{12}$/.test(value);
+}
 
 export interface Visit {
-  id: string;
-  profile?: PersonTab;
-  layout: Layout;
-  position?: ChartPosition;
-  path?: { highlight: HighlightState; revision: number };
+  treeId: string;
+  rootId?: string;
+  focusId?: string;
+  selectedId?: string;
+  tab: PersonTab;
+  navigation: Navigation;
+  view: ViewState;
+  highlight: HighlightState | null;
+  revision: number;
 }
 
-export type Direction = 'back' | 'forward';
-export type Navigation = Record<Direction, Visit[]>;
-
-// Only the canvas needs updates during a drag. Each navigation creates a new
-// key and leaves no global references to a closed archive or an old tree.
-const positions = new WeakMap<Navigation, ChartPosition>();
-
-export function rememberPosition(navigation: Navigation, position: ChartPosition) {
-  positions.set(navigation, position);
-}
-
-export function positionOf(navigation: Navigation) {
-  return positions.get(navigation);
-}
-
-export function newNavigation(): Navigation {
-  return { back: [], forward: [] };
-}
-
-export function visit(
-  navigation: Navigation,
-  id: string,
-  profile: PersonTab | undefined,
-  view: ViewState,
-): Visit {
-  const { chart, horizontal, up, down, artMode, artUp, artDescRoot } = view;
+export function visit(s: Session, view: ViewState, highlight: HighlightState | null): Visit {
+  const { focusId, selectedId, tab, navigation, revision } = s;
   return {
-    id,
-    profile,
-    layout: { chart, horizontal, up, down, artMode, artUp, artDescRoot },
-    position: positionOf(navigation),
+    treeId: s.history.present.active.id,
+    rootId: s.history.present.active.rootPersonId,
+    focusId,
+    selectedId,
+    tab,
+    navigation,
+    view,
+    highlight,
+    revision,
   };
 }
 
-const MAX_VISITS = 100;
-
-export function focusNext(navigation: Navigation, current: Visit): Navigation {
-  return { back: [...navigation.back, current].slice(-MAX_VISITS), forward: [] };
+export function address(stop: Visit) {
+  const {
+    view: { mode },
+    selectedId,
+    focusId,
+  } = stop;
+  const path = paths[mode];
+  if (mode === 'list' && isPersonKey(selectedId)) return path + '/' + selectedId;
+  const base = mode === 'tree' && focusId !== stop.rootId && isPersonKey(focusId) ? path + '/' + focusId : path;
+  if ((mode === 'tree' || mode === 'timeline' || mode === 'calendar') && isPersonKey(selectedId)) {
+    return base + '/profile/' + selectedId;
+  }
+  return base;
 }
 
-// Skip removed people. Undoing a deletion before navigating can restore a stop.
-export function destination(navigation: Navigation, direction: Direction, tree: TreeData, focusId?: string) {
-  return navigation[direction].findLast((stop) => stop.id !== focusId && tree.people[stop.id]);
-}
-
-export function travel(
-  navigation: Navigation,
-  direction: Direction,
-  current: Visit,
-  target: Visit,
-): Navigation {
-  const opposite = direction === 'back' ? 'forward' : 'back';
-  const next = {
-    ...navigation,
-    [direction]: navigation[direction].slice(0, navigation[direction].lastIndexOf(target)),
-    [opposite]: [...navigation[opposite], current],
-  };
-  if (target.position) rememberPosition(next, target.position);
-  return next;
+export function validVisit(stop: Visit, s: Session) {
+  const tree = s.history.present.active;
+  return (
+    tree.id === stop.treeId &&
+    (!stop.focusId || !!tree.people[stop.focusId]) &&
+    (!stop.selectedId || !!tree.people[stop.selectedId])
+  );
 }

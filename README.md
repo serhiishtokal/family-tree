@@ -30,7 +30,15 @@ Choose English, Українська, Русский or O‘zbek on the welcome 
 | Media | Browse portraits and attachments. Download original files. In a profile, add pictures, edit captions, crop the avatar or choose a main portrait. |
 | Reports | Find a relationship, check data, merge trees, see statistics, make a family book or print a chart as a poster or PDF. |
 
-**Double-click a person** or use **Center chart** from the card menu. The **Back** and **Forward** arrows beside **Home** restore the focused person, chart, zoom and position. Focusing someone new after going back starts a new path. This history resets when you switch trees or close the archive. Undo and redo apply to edits only.
+## Navigate and resume
+
+**Home** and the Family Tree logo take you to the start page. **Resume** returns to the open archive, including unsaved edits. Close the archive before opening a different one. **Exit example** leaves the untouched example immediately. Once you edit it, you get the usual save options.
+
+**Back** and **Forward** follow the same history as the browser. Use them to revisit pages, profiles and focused people with their previous view, filters, scroll position and chart zoom. Double-click a person or choose **Center chart** from the card menu. The crosshair returns to the starting person. Undo and redo apply to edits only.
+
+Every section has its own address, such as `#/people`, `#/timeline` or `#/settings`. Profile bookmarks use random record IDs. A bookmark contains no archive, so after a refresh, reopen the same saved file to return to a person. Importing the original GEDCOM again creates new IDs. Treat bookmarks as private because they can identify records to someone with the matching archive.
+
+Detailed navigation for the most recent 100 visits lives in the tab's memory. Closing an archive clears that cache. Switching trees retires the previous tree's visits. Browser history can still contain section addresses and random IDs. Always save before reloading or leaving the app.
 
 Right-click or long-press a card for person actions, including merging duplicate people and exporting a branch. Press **?** for keyboard help. Use **/** to focus search in a searchable view.
 
@@ -76,7 +84,7 @@ The benchmark reports the median of seven trials following two warm-ups. It incl
 
 ### Project structure
 
-- `src/main.ts` mounts one React root. The React components in `src/app/ui` present the same active tree across views.
+- `src/main.ts` mounts one React root. `src/app/state/pages.ts` connects the React Router hash routes to the active archive and per-visit UI state. The React components in `src/app/ui` present the same active tree across views.
 - `src/app/model` contains genealogy rules, queries, merges and the archive model. `src/app/state` manages immutable revisions, shared undo and redo, selection and saves. Media bytes are referenced by ID outside the edit history.
 - `src/app/layout` and `src/visualization` compute chart geometry. `src/app/gedcom` handles genealogy exchange.
 - `src/formats` packages and validates the archive in an embedded worker. `src/app/file` handles file access, password protection, images and standalone export. `src/app/storage` manages opt-in recovery.

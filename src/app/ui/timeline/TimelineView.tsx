@@ -1,5 +1,6 @@
 import { Minus, Plus } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { usePageState, usePageScroll } from '../../state/pages';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { buildTimeline, directLine, HISTORY_EVENTS } from '../../model/timeline';
 import { select, setFocus, useApp } from '../../state/store';
@@ -31,7 +32,8 @@ export function TimelineView() {
   const nameOf = useNameOf();
   const eventSummary = useEventSummary();
   const focus = focusId && tree.people[focusId] ? focusId : tree.rootPersonId;
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = usePageState<Filter>('filter', 'all');
+  const scroll = usePageScroll<HTMLDivElement>('timeline');
   const [year] = useState(()=>new Date().getFullYear());
   const tl = useMemo(
     () => buildTimeline(tree, year, filter === 'line' && focus ? directLine(tree, focus) : undefined),
@@ -41,12 +43,16 @@ export function TimelineView() {
 
   // Масштаб: сколько точек на год. Сначала — чтобы весь период влез по ширине
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [ppy, setPpy] = useState<number | null>(null);
+  const bindScroll = useCallback((node: HTMLDivElement | null) => {
+    scrollRef.current = node;
+    return scroll(node);
+  }, [scroll]);
+  const [ppy, setPpy] = usePageState<number | null>('scale', null);
   useLayoutEffect(() => {
     if (ppy !== null || !scrollRef.current) return;
     const w = scrollRef.current.clientWidth - 2 * PAD;
     setPpy(Math.min(MAX_PPY, Math.max(4, w / (tl.maxYear - tl.minYear))));
-  }, [ppy, tl.maxYear, tl.minYear]);
+  }, [ppy, tl.maxYear, tl.minYear, setPpy]);
   const k = ppy ?? 8;
   const x = (y: number) => PAD + (y - tl.minYear) * k;
   const width = x(tl.maxYear) + PAD;
@@ -107,7 +113,7 @@ export function TimelineView() {
         </span>
       </div>
 
-      <div className="timeline-scroll" ref={scrollRef}>
+      <div className="timeline-scroll" ref={bindScroll}>
         {tl.rows.length === 0 ? (
           <p className="muted empty-small">{t('timeline.empty')}</p>
         ) : (

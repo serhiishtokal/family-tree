@@ -30,12 +30,14 @@ function set(patch: Partial<UiState>): void {
   listeners.forEach((l) => l());
 }
 
+export function subscribeUi(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function useUi<T>(selector: (s: UiState) => T): T {
   return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
+    subscribeUi,
     () => selector(ui),
   );
 }

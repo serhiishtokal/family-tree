@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { destination, focusNext, newNavigation, travel, visit, type Direction, type Navigation } from './navigation';
-import { fitsProfileBesideChart, getView, setView } from './view';
+import { newNavigation, type Navigation } from './navigation';
+import { fitsProfileBesideChart } from './view';
 import { getHighlight, setHighlight } from './ui';
 import { deriveKey, type EncryptionKey } from '../file/crypto';
 import { serializeArchive } from '../file/format';
@@ -17,6 +17,7 @@ import { initHistory, pushHistory, redoHistory, undoHistory, type History } from
 export type PersonTab = 'main' | 'relatives' | 'photos' | 'life' | 'records';
 export interface Session {
   token: symbol;
+  example: boolean;
   tab: PersonTab;
   saveError: boolean;
   autosave: boolean;
@@ -118,6 +119,7 @@ export function dismissNotice(): void {
 
 export type OpenParams = ({ tree: TreeData } | { archive: FamilyArchive }) & {
   localCopies?: boolean;
+  example?: boolean;
   media?: MediaStore;
   key: EncryptionKey | null;
   fileName?: string;
@@ -136,6 +138,7 @@ export async function openSession(p: OpenParams): Promise<void> {
     storageBroken: false,
     session: {
       token: Symbol(),
+      example: !!p.example,
       history: initHistory(archive),
       navigation: newNavigation(),
       tab: 'main',
@@ -164,6 +167,7 @@ export async function openSession(p: OpenParams): Promise<void> {
 export function closeSession(): void {
   clearTimeout(browserTimer);
   clearTimeout(fileTimer);
+  setHighlight(null);
   setState({ importReport: null });
   setState({ session: null });
 }
@@ -238,6 +242,7 @@ export function switchTree(tree: TreeData) {
   const s = state.session;
   if (!s) return;
   const h = s.history;
+  setHighlight(null);
   setSession({
     history: { ...h, present: activateTree(h.present, tree), lastKey: undefined },
     navigation: newNavigation(),
@@ -271,45 +276,20 @@ export function addMedia(items: MediaStore): void {
   if (s) setSession({ media: { ...s.media, ...items } });
 }
 
-function currentVisit(s: Session) {
-  const id = s.focusId;
-  if (!id) return;
-  const stop = visit(s.navigation, id, s.selectedId === id ? s.tab : undefined, getView());
-  const highlight = getHighlight();
-  if (highlight) stop.path = { highlight, revision: s.revision };
-  return stop;
-}
-
 export function setFocus(id: string): void {
   const s = state.session;
   if (!s?.history.present.active.people[id]) return;
-  const current = currentVisit(s);
-  const selectedId = fitsProfileBesideChart() ? id : undefined;
-  if (!current || current.id === id) {
-    setHighlight(null);
-    setSession({ focusId: id, selectedId, navigation: { ...s.navigation } });
-    return;
-  }
   setHighlight(null);
-  setSession({ focusId: id, selectedId, tab: 'main', navigation: focusNext(s.navigation, current) });
+  setSession({
+    focusId: id,
+    selectedId: fitsProfileBesideChart() ? id : undefined,
+    tab: s.focusId === id ? s.tab : 'main',
+    navigation: newNavigation(),
+  });
 }
 
-export function navigateFocus(direction: Direction) {
-  const s = state.session;
-  if (!s) return;
-  const target = destination(s.navigation, direction, s.history.present.active, s.focusId);
-  const current = currentVisit(s);
-  if (!target || !current) return;
-  const navigation = travel(s.navigation, direction, current, target);
-  // A path label and its relationships can be stale after an edit.
-  setHighlight(target.path?.revision === s.revision ? target.path.highlight : null);
-  setView({ ...target.layout, mode: 'tree' });
-  setSession({
-    navigation,
-    focusId: target.id,
-    selectedId: target.profile && fitsProfileBesideChart() ? target.id : undefined,
-    tab: target.profile ?? 'main',
-  });
+export function restoreView(visit: Pick<Session, 'focusId' | 'selectedId' | 'tab' | 'navigation'>) {
+  setSession(visit);
 }
 
 // ─── Пароль ─────────────────────────────────────────────────────────────────
@@ -478,5 +458,5 @@ export async function flush(): Promise<boolean> {
 }
 
 export function hasUnsavedFileChanges(s: Session | null = state.session): boolean {
-  return !!s && s.fileRevision !== s.revision;
+  return !!s && s.fileRevision !== s.revision && !(s.example && s.revision === 0);
 }

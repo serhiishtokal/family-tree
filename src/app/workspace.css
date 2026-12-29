@@ -16,6 +16,10 @@
   font-family: Georgia, 'Times New Roman', serif;
   letter-spacing: -0.03em;
 }
+.brand-name,
+.brand-tagline {
+  display: block;
+}
 .brand-name {
   font-size: 1.45rem;
 }
@@ -559,5 +563,139 @@
     position: fixed;
     inset: 182px 10px auto 10px;
     max-width: calc(100vw - 20px);
+  }
+}
+
+/* Home is always available, independently of chart focus and archive controls. */
+button.brand,
+.home-link {
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  background: none;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+}
+button.brand:hover .brand-name {
+  color: var(--accent);
+}
+.home-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--accent);
+}
+.home-link:hover {
+  background: var(--hover);
+}
+.example-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 18px;
+  min-height: 34px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.example-bar button {
+  font-size: inherit;
+  min-height: 32px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.home-history {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.resume h2 {
+  font-size: 1.15rem;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.resume-label {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin: 20px 0 6px;
+}
+.settings-page .welcome {
+  text-align: left;
+  padding: 22px clamp(18px, 5vw, 36px) 28px;
+}
+.settings-nav {
+  margin: 0 -8px 18px;
+  display: flex;
+  justify-content: space-between;
+}
+.settings-options {
+  display: grid;
+  gap: 22px;
+  margin-top: 24px;
+}
+.settings-options .segmented-full {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+}
+.settings-options .segmented-full button {
+  justify-content: center;
+  padding: 10px 4px;
+}
+.settings-options .theme-option {
+  padding: 12px 4px;
+}
+.settings-options .menu-item {
+  border: 1px solid var(--border);
+}
+@media (max-width: 760px) {
+  .view-bar .home-link {
+    padding: 4px;
+  }
+}
+@media (max-width: 600px) {
+  .view-bar .segmented {
+    order: 1;
+    width: 100%;
+    justify-content: space-around;
+  }
+  .view-bar .segmented button {
+    flex: 1;
+    min-height: 34px;
+    justify-content: center;
+  }
+}
+@media (max-width: 380px) {
+  .header:not(.header-compact) {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  .header:not(.header-compact) .brand {
+    gap: 7px;
+  }
+  .header:not(.header-compact) .brand-name {
+    font-size: 1.15rem;
+  }
+  .view-bar {
+    gap: 3px;
+    padding: 4px 6px;
+  }
+  .navigation-tools,
+  .view-bar .view-bar-end {
+    gap: 0;
+  }
+  .view-bar .home-link {
+    font-size: 0.8rem;
   }
 }

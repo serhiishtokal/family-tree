@@ -16,6 +16,7 @@ import {
   Trash,
   type LucideIcon,
 } from 'lucide-react';
+import { usePageState } from '../state/pages';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatFuzzyDate } from '../model/dates';
@@ -54,7 +55,7 @@ export function useEventSummary() {
 export function LifeEventsSection({ person }: { person: Person }) {
   const { t } = useTranslation();
   const summary = useEventSummary();
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = usePageState<string | null>('life-' + person.id, null);
   const [menu, setMenu] = useState(false);
   const id = person.id;
   const list = sortEvents(person.events ?? []);

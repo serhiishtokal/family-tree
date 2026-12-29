@@ -1,3 +1,4 @@
+import { usePageState, usePageScroll } from '../state/pages';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BookOpenText, Camera, Download, FileText, FolderOpen, Paperclip, Trash2 } from 'lucide-react';
@@ -159,12 +160,14 @@ export function SourcesView() {
   const nameOf = useNameOf();
   const tree = useApp((s) => s.session!.history.present.active);
   const sources = useMemo(() => [...sourcesOf(tree)], [tree]);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = usePageState('query', '');
+  const scroll = usePageScroll<HTMLElement>('collection');
+  const [expanded, setExpanded] = usePageState<string[]>('expanded', []);
   const matching = sources.filter(([id, s]) =>
     [id, s.name, child(s.record, 'AUTH')?.value].join(' ').toLowerCase().includes(query.toLowerCase()),
   );
   return (
-    <section className="collection">
+    <section className="collection" ref={scroll}>
       <h2>
         {t('library.sources')} · {sources.length}
       </h2>
@@ -180,7 +183,15 @@ export function SourcesView() {
       />
       {!matching.length && <p className="muted">{t('library.noSources')}</p>}
       {matching.map(([id, s]) => (
-        <details className="source-card" key={id}>
+        <details
+          className="source-card"
+          key={id}
+          open={expanded.includes(id)}
+          onToggle={(event) => {
+            const open = event.currentTarget.open;
+            setExpanded((ids) => (ids.includes(id) === open ? ids : open ? [...ids, id] : ids.filter((k) => k !== id)));
+          }}
+        >
           <summary>
             <BookOpenText size={18} />
             {s.name}{' '}
@@ -220,7 +231,8 @@ export function MediaView() {
   const tree = useApp((s) => s.session!.history.present.active);
   const media = useApp((s) => s.session!.media);
   const nameOf = useNameOf();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = usePageState('query', '');
+  const scroll = usePageScroll<HTMLElement>('collection');
   const items = Object.values(tree.people).filter(
     (p) =>
       (p.photos?.length || p.attachments?.length) &&
@@ -234,7 +246,7 @@ export function MediaView() {
         .includes(query.toLowerCase()),
   );
   return (
-    <section className="collection">
+    <section className="collection" ref={scroll}>
       <h2>{t('library.media')}</h2>
       <input
         type="search"
