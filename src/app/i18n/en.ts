@@ -370,9 +370,10 @@ export const en: EnDictionary = {
     downFull: 'Generations down',
   },
   zoom: {
+    whole: 'Show whole tree',
     in: 'Zoom in (+)',
     out: 'Zoom out (−)',
-    fit: 'Show all (0)',
+    fit: 'Fit to screen (0)',
     minimap: 'Minimap',
   },
   tree: {

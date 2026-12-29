@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useState, useSyncExternalStore, type Comp
 import { createHashRouter, type RouterState } from 'react-router';
 import { getState, restoreView, subscribe, switchTree, type Session } from './store';
 import { closeContextMenu, getHighlight, setHighlight, subscribeUi } from './ui';
+import { DEFAULT_CHART } from './viewKinds';
 import { getView, setView, subscribeView, type ViewMode } from './view';
 import { address, isPersonKey, newNavigation, paths, validVisit, visit, type Page, type Visit } from './navigation';
 
@@ -111,7 +112,7 @@ function sync() {
     const { page } = current;
     const pending = page !== 'home' && page !== 'settings';
     if (pending) applyBookmark(router.state, page, s);
-    else if (!s.example) setView({ mode: 'tree', artDescRoot: undefined });
+    else if (!s.example) setView({ mode: 'tree', chart: DEFAULT_CHART, artDescRoot: undefined });
     writeWorkspace(snapshot(getState().session!), pending);
     return;
   }
@@ -135,8 +136,9 @@ function sync() {
   }
   if (!samePage || focused || selected) {
     // A double-click delivers a preview click before centering. Coalesce them.
-    const preview = samePage && focused && prev.selectedId === next.focusId && prev.selectedId !== prev.focusId;
-    const dismiss = samePage && selected && !next.selectedId && !focused;
+    const overview = prev.navigation !== next.navigation && next.navigation.frame === 'whole';
+    const preview = !overview && samePage && focused && prev.selectedId === next.focusId && prev.selectedId !== prev.focusId;
+    const dismiss = !overview && samePage && selected && !next.selectedId && !focused;
     const previous = entries[index - 1]?.stop;
     if (
       dismiss &&
@@ -179,11 +181,11 @@ function applyBookmark(state: RouterState, page: ViewMode, s: Session) {
     }
   }
   const exists = (id?: string) => isPersonKey(id) && Object.hasOwn(tree.people, id);
-  setView({ mode: page, artDescRoot: undefined });
+  setView({ mode: page, chart: DEFAULT_CHART, artDescRoot: undefined });
   restoreView({
     selectedId: exists(person) ? person : undefined,
     focusId: exists(focus) ? focus : tree.rootPersonId,
-    navigation: newNavigation(),
+    navigation: exists(focus) || exists(person) ? { frame: 'person' } : newNavigation(),
     tab: 'main',
   });
   setHighlight(null);

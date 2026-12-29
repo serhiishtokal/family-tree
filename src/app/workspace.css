@@ -699,3 +699,65 @@ button.brand:hover .brand-name {
     font-size: 0.8rem;
   }
 }
+
+.canvas {
+  container-type: inline-size;
+}
+.zoom-controls .whole-tree {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 4px 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.zoom-controls .whole-tree:hover {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+@container (max-width: 400px) {
+  .zoom-controls {
+    right: 6px;
+    bottom: 6px;
+    max-width: calc(100% - 12px);
+  }
+  .zoom-controls .whole-tree {
+    font-size: 0.78rem;
+    padding-inline: 5px;
+  }
+  .zoom-controls .whole-tree svg {
+    display: none;
+  }
+  .zoom-controls .icon-btn {
+    width: 29px;
+    flex-shrink: 0;
+  }
+}
+
+/* Keep branches distinguishable when the entire archive fits in the viewport. */
+.canvas-svg .card.distant .card-bg {
+  fill: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  stroke: var(--muted);
+  vector-effect: non-scaling-stroke;
+  stroke-width: 0.65;
+}
+.canvas-svg .card.distant:is(.focus, .selected, :hover) .card-bg {
+  stroke: var(--accent);
+  fill: var(--accent);
+  stroke-width: 1.4;
+}
+.canvas-svg .card.distant .card-stripe {
+  width: 20px;
+}
+.canvas-svg:has(.distant) .link {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 0.8;
+}

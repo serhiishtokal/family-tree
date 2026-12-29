@@ -366,9 +366,10 @@ export const uz: EnDictionary = {
     downFull: 'Pastga avlodlar',
   },
   zoom: {
+    whole: 'Butun shajarani ko‘rsatish',
     in: 'Yaqinlashtirish (+)',
     out: 'Uzoqlashtirish (−)',
-    fit: 'Hammasini ko‘rsatish (0)',
+    fit: 'Ekranga sig‘dirish (0)',
     minimap: 'Kichik xarita',
   },
   tree: {

@@ -49,11 +49,13 @@ try {
       return {
         medianMs: +samples.sort((a, b) => a - b)[3].toFixed(1),
         cards: document.querySelectorAll('.card').length,
+        overviewCards: Number(document.querySelector('.overview')?.dataset.cards ?? 0),
         people: parseInt(document.querySelector('.identity small').textContent),
       };
     });
     assert.equal(measurements.people, n);
-    assert(measurements.cards > 0 && measurements.cards < 250);
+    assert(measurements.cards <= 250);
+    assert(measurements.cards + measurements.overviewCards >= n);
     results.push(measurements);
     await page.close();
   }

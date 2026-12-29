@@ -21,7 +21,7 @@ import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState
 import { useTranslation } from 'react-i18next';
 import { descendantRoots, type DescendantRoot } from '../../model/generations';
 import { matchesQuery, sortKey } from '../../model/queries';
-import { setFocus, useApp } from '../../state/store';
+import { setFocus, showWholeTree, useApp } from '../../state/store';
 import {
   ART_MODES,
   CHART_KINDS,
@@ -187,6 +187,7 @@ function ViewPicker() {
   const value = view.chart === 'tree' ? `tree:${view.artMode}` : view.chart;
   const Icon = view.chart === 'tree' ? ART_ICON[view.artMode] : CHART_ICON[view.chart];
   const onChange = (v: string) => {
+    if (v === 'all') return showWholeTree();
     if (v.startsWith('tree:')) setView({ chart: 'tree', artMode: v.slice(5) as ArtViewMode });
     else setView({ chart: v as ChartKind });
   };

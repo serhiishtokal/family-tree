@@ -7,9 +7,11 @@ export interface ChartPosition {
   dx: number;
   dy: number;
   scale: number;
+  fitted?: boolean;
 }
 export interface Navigation {
   position?: ChartPosition;
+  frame?: 'person' | 'whole';
 }
 
 export const newNavigation = (position?: ChartPosition): Navigation => ({ position });

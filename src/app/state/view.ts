@@ -4,7 +4,7 @@ import { readSetting, writeSetting } from '../lib/storage';
 // Настройки вида: древо или список, тип схемы, сколько поколений показывать.
 // Это настройки интерфейса (не данные древа) — хранятся в браузере, в файл не попадают.
 
-import { CHART_KINDS, type ChartKind, type ViewMode } from './viewKinds';
+import { DEFAULT_CHART, type ChartKind, type ViewMode } from './viewKinds';
 
 export { CHART_KINDS, ROTATABLE, VIEW_MODES, type ChartKind, type ViewMode } from './viewKinds';
 /** Чем окрашивать карточки: пол, линии (отцовская/материнская), фамилии */
@@ -53,7 +53,7 @@ export const GEN_MIN = 1;
 export const GEN_MAX = 12;
 const DEFAULTS: ViewState = {
   mode: 'tree',
-  chart: 'family',
+  chart: DEFAULT_CHART,
   up: 3,
   down: 3,
   color: 'sex',
@@ -72,7 +72,7 @@ function load(): ViewState {
       typeof n === 'number' && Number.isInteger(n) ? Math.min(GEN_MAX, Math.max(GEN_MIN, n)) : d;
     return {
       mode: DEFAULTS.mode,
-      chart: CHART_KINDS.find((c) => c === raw.chart) ?? DEFAULTS.chart,
+      chart: DEFAULTS.chart,
       up: clamp(raw.up, DEFAULTS.up),
       down: clamp(raw.down, DEFAULTS.down),
       color: (['sex', 'line', 'surname'] as const).find((c) => c === raw.color) ?? DEFAULTS.color,
@@ -95,7 +95,7 @@ const listeners = new Set<() => void>();
 
 export function setView(patch: Partial<ViewState>): void {
   view = { ...view, ...patch };
-  writeSetting('view', JSON.stringify({ ...view, mode: undefined, artDescRoot: undefined }));
+  writeSetting('view', JSON.stringify({ ...view, mode: undefined, chart: undefined, artDescRoot: undefined }));
   listeners.forEach((l) => l());
 }
 

@@ -10,6 +10,7 @@ import { deleteTreeFromBrowser, listWorkingCopies, type WorkingCopy } from '../s
 import { formatDateTime } from './format';
 import { ConfirmDialog, Modal } from './Modal';
 import { LANGUAGES, setLanguage, type LanguageCode } from '../i18n';
+import { DEFAULT_CHART } from '../state/viewKinds';
 import { setView } from '../state/view';
 import { home, resume } from '../state/pages';
 import { useCloseArchive } from './useCloseArchive';
@@ -147,7 +148,7 @@ export function StartScreen({
                 className="btn btn-ghost"
                 disabled={flow.busy}
                 onClick={() => {
-                  setView({ mode: 'tree', artDescRoot: undefined });
+                  setView({ mode: 'tree', chart: DEFAULT_CHART, artDescRoot: undefined });
                   void openSession({
                     tree: createExample(i18n.resolvedLanguage),
                     key: null,

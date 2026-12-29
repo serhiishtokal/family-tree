@@ -1,9 +1,9 @@
-import { Map as MapIcon, Maximize2, Minus, Plus } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Map as MapIcon, Maximize2, Minus, Network, Plus } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Bounds } from '../../layout/types';
 import { setView, useView } from '../../state/view';
-import { useApp } from '../../state/store';
+import { showWholeTree, useApp } from '../../state/store';
 import { positionOf, rememberPosition, type Navigation } from '../../state/navigation';
 
 // Холст с перемещением и масштабом (без внешних библиотек):
@@ -26,6 +26,7 @@ interface Transform {
   x: number;
   y: number;
   k: number;
+  fitted?: boolean;
 }
 
 /** Прямоугольник для мини-карты (карточка в координатах схемы) */
@@ -74,7 +75,7 @@ export function PanZoom({
   /** Карточки для мини-карты; без них мини-карты нет */
   minimap?: MinimapRect[];
 }) {
-  const showMinimap = useView().minimap;
+  const { minimap: showMinimap, chart } = useView();
   const navigation = useApp((s) => s.session!.navigation);
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
@@ -98,49 +99,67 @@ export function PanZoom({
     return () => ro.disconnect();
   }, []);
 
-  // Центрирование по запросу (смена центра схемы или вида)
+  // A fitted view follows the chart bounds on resize. Manual zoom and pan
+  // keep their position relative to the center of the canvas instead.
+  const { minX, minY, maxX, maxY } = bounds;
+  const fitted = useMemo<Transform>(() => {
+    const k = clampK(Math.min(size.w / (maxX - minX + 80), size.h / (maxY - minY + 80), 1));
+    return {
+      x: size.w / 2 - ((minX + maxX) / 2) * k,
+      y: size.h / 2 - ((minY + maxY) / 2) * k,
+      k,
+      fitted: true,
+    };
+  }, [minX, minY, maxX, maxY, size.w, size.h]);
   const lastSize = useRef(size);
-  useLayoutEffect(() => {
-    const old = lastSize.current;
-    lastSize.current = size;
-    if (measured) setTf((cur) => ({ ...cur, x: cur.x + (size.w - old.w) / 2, y: cur.y + (size.h - old.h) / 2 }));
-  }, [size, measured]);
   const lastSeq = useRef<string | null>(null);
   const lastVisit = useRef<Navigation | null>(null);
+
   useLayoutEffect(() => {
     if (!measured || !center) return;
+    const old = lastSize.current;
+    lastSize.current = size;
     const changedVisit = lastVisit.current !== navigation;
-    if (!changedVisit && center.seq === lastSeq.current) return;
-    lastVisit.current = navigation;
-    const saved = changedVisit ? positionOf(navigation) : undefined;
+    if (!changedVisit && center.seq === lastSeq.current) {
+      setTf((cur) => {
+        if (cur.fitted) return fitted;
+        if (old.w === size.w && old.h === size.h) return cur;
+        return { ...cur, x: cur.x + (size.w - old.w) / 2, y: cur.y + (size.h - old.h) / 2 };
+      });
+      return;
+    }
     const first = lastSeq.current === null;
     lastSeq.current = center.seq;
+    lastVisit.current = navigation;
+    const saved = changedVisit ? positionOf(navigation) : undefined;
     if (saved && anchor) {
-      setTf({ k: saved.scale, x: size.w / 2 - anchor.x * saved.scale + saved.dx, y: size.h / 2 - anchor.y * saved.scale + saved.dy });
+      setTf(saved.fitted ? fitted : {
+        k: saved.scale,
+        x: size.w / 2 - anchor.x * saved.scale + saved.dx,
+        y: size.h / 2 - anchor.y * saved.scale + saved.dy,
+      });
+      return;
+    }
+    const focusPerson = changedVisit && navigation.frame === 'person';
+    const minimum = cardChart ? (size.w <= 480 ? 1 : 0.85) : 0.5;
+    if (!focusPerson && (chart === 'all' || (first && fitted.k >= minimum))) {
+      setTf(fitted);
       return;
     }
     setTf((cur) => {
-      if (first) {
-        // Start near the selected person when fitting the entire chart would make card controls too small.
-        const fitK = Math.min(size.w / (bounds.maxX - bounds.minX + 80), size.h / (bounds.maxY - bounds.minY + 80));
-        const minimum = cardChart ? (size.w <= 480 ? 1.15 : 0.85) : 0.5;
-        const k = Math.max(minimum, Math.min(1, fitK));
-        if (fitK >= minimum) {
-          return {
-            k,
-            x: size.w / 2 - ((bounds.minX + bounds.maxX) / 2) * k,
-            y: size.h / 2 - ((bounds.minY + bounds.maxY) / 2) * k,
-          };
-        }
-        return { x: size.w / 2 - center.x * k, y: size.h / 2 - center.y * k, k };
-      }
-      return { x: size.w / 2 - center.x * cur.k, y: size.h / 2 - center.y * cur.k, k: cur.k };
+      const k = first ? minimum : Math.max(cur.k, minimum);
+      return { x: size.w / 2 - center.x * k, y: size.h / 2 - center.y * k, k };
     });
-  }, [center, anchor, size.w, size.h, measured, bounds, cardChart, navigation]);
+  }, [center, anchor, size, measured, fitted, cardChart, chart, navigation]);
 
   useLayoutEffect(() => {
     if (!measured || !anchor) return;
-    rememberPosition(navigation, { scale: tf.k, dx: tf.x + anchor.x * tf.k - size.w / 2, dy: tf.y + anchor.y * tf.k - size.h / 2 });
+    rememberPosition(navigation, {
+      scale: tf.k,
+      dx: tf.x + anchor.x * tf.k - size.w / 2,
+      dy: tf.y + anchor.y * tf.k - size.h / 2,
+      fitted: tf.fitted,
+    });
   }, [navigation, tf, size, measured, anchor]);
 
   const zoomAt = useCallback((factor: number, px: number, py: number) => {
@@ -151,16 +170,7 @@ export function PanZoom({
     });
   }, []);
 
-  const fit = useCallback(() => {
-    const bw = bounds.maxX - bounds.minX + 80;
-    const bh = bounds.maxY - bounds.minY + 80;
-    const k = clampK(Math.min(size.w / bw, size.h / bh, 1));
-    setTf({
-      k,
-      x: size.w / 2 - ((bounds.minX + bounds.maxX) / 2) * k,
-      y: size.h / 2 - ((bounds.minY + bounds.maxY) / 2) * k,
-    });
-  }, [bounds, size]);
+  const fit = () => setTf(fitted);
 
   // Колесо: слушатель «не пассивный», иначе нельзя отменить прокрутку страницы
   useEffect(() => {
@@ -219,7 +229,7 @@ export function PanZoom({
     if (g.dragging) {
       const dx = e.clientX - prev.x;
       const dy = e.clientY - prev.y;
-      setTf((cur) => ({ ...cur, x: cur.x + dx, y: cur.y + dy }));
+      setTf((cur) => ({ k: cur.k, x: cur.x + dx, y: cur.y + dy }));
     }
   };
 
@@ -245,16 +255,16 @@ export function PanZoom({
         fit();
         break;
       case 'ArrowLeft':
-        setTf((c) => ({ ...c, x: c.x + STEP }));
+        setTf((c) => ({ ...c, fitted: false, x: c.x + STEP }));
         break;
       case 'ArrowRight':
-        setTf((c) => ({ ...c, x: c.x - STEP }));
+        setTf((c) => ({ ...c, fitted: false, x: c.x - STEP }));
         break;
       case 'ArrowUp':
-        setTf((c) => ({ ...c, y: c.y + STEP }));
+        setTf((c) => ({ ...c, fitted: false, y: c.y + STEP }));
         break;
       case 'ArrowDown':
-        setTf((c) => ({ ...c, y: c.y - STEP }));
+        setTf((c) => ({ ...c, fitted: false, y: c.y - STEP }));
         break;
       default:
         return;
@@ -274,7 +284,7 @@ export function PanZoom({
   const treeW = bounds.maxX - bounds.minX;
   const treeH = bounds.maxY - bounds.minY;
   const overflows = treeW * tf.k > size.w - 20 || treeH * tf.k > size.h - 20;
-  const centerOn = (x: number, y: number) => setTf((cur) => ({ ...cur, x: size.w / 2 - x * cur.k, y: size.h / 2 - y * cur.k }));
+  const centerOn = (x: number, y: number) => setTf((cur) => ({ k: cur.k, x: size.w / 2 - x * cur.k, y: size.h / 2 - y * cur.k }));
 
   return (
     <div
@@ -316,6 +326,9 @@ export function PanZoom({
         />
       )}
       <div className="zoom-controls" onPointerDown={(e) => e.stopPropagation()}>
+        <button type="button" className="whole-tree" onClick={showWholeTree}>
+          <Network size={16} aria-hidden="true" /> {t('zoom.whole')}
+        </button>
         <button
           type="button"
           className="icon-btn"
@@ -350,7 +363,7 @@ export function PanZoom({
           </button>
         )}
         <button className="zoom-level icon-btn" title={t('library.reset')} onClick={() => zoomAt(1 / tf.k, size.w / 2, size.h / 2)}>
-          {Math.round(tf.k * 100)}%
+          {tf.k < 0.005 ? '<1' : Math.round(tf.k * 100)}%
         </button>
       </div>
     </div>

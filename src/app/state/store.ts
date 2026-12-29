@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { newNavigation, type Navigation } from './navigation';
-import { fitsProfileBesideChart } from './view';
+import { fitsProfileBesideChart, setView } from './view';
+import { DEFAULT_CHART } from './viewKinds';
 import { getHighlight, setHighlight } from './ui';
 import { deriveKey, type EncryptionKey } from '../file/crypto';
 import { serializeArchive } from '../file/format';
@@ -78,6 +79,9 @@ export const getState = () => state;
 function setState(next: Partial<AppState>): void {
   const prevSession = state.session;
   state = { ...state, ...next };
+  if (state.session && prevSession && state.session.history.present.active.id !== prevSession.history.present.active.id) {
+    setView({ chart: DEFAULT_CHART, artDescRoot: undefined });
+  }
   listeners.forEach((l) => l());
   const s = state.session;
   if (s && prevSession && s.revision !== prevSession.revision && s.history.present.id === prevSession.history.present.id) {
@@ -284,7 +288,20 @@ export function setFocus(id: string): void {
     focusId: id,
     selectedId: fitsProfileBesideChart() ? id : undefined,
     tab: s.focusId === id ? s.tab : 'main',
-    navigation: newNavigation(),
+    navigation: { frame: 'person' },
+  });
+}
+
+export function showWholeTree() {
+  const tree = state.session?.history.present.active;
+  if (!tree) return;
+  setHighlight(null);
+  setView({ mode: 'tree', chart: DEFAULT_CHART });
+  setSession({
+    focusId: tree.rootPersonId ?? Object.keys(tree.people)[0],
+    selectedId: undefined,
+    tab: 'main',
+    navigation: { frame: 'whole' },
   });
 }
 

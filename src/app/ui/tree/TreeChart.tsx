@@ -1,5 +1,5 @@
 import { layout as classicLayout } from '../../../visualization/layout';
-import { memo, useMemo } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { layoutArtAncestors, layoutArtFull, layoutArtTree, type ArtTreeLayout } from '../../layout/artTreeLayout';
 import { layoutArtGrove } from '../../layout/artGroveLayout';
@@ -10,7 +10,7 @@ import { layoutAll, layoutAncestors, layoutDescendants, layoutFamily } from '../
 import { CARD_H, CARD_W, type Bounds, type CardBox, type ChartLayout } from '../../layout/types';
 import type { Person, TreeData } from '../../model/types';
 import { select, setFocus, useApp } from '../../state/store';
-import { ROTATABLE, useView, type ChartKind, type ColorMode, type ShowOptions } from '../../state/view';
+import { fitsProfileBesideChart, ROTATABLE, useView, type ChartKind, type ColorMode, type ShowOptions } from '../../state/view';
 import { avatarGeometry } from '../../file/images';
 import { computeIssues } from '../../model/checks';
 import { setHighlight, useUi } from '../../state/ui';
@@ -300,6 +300,32 @@ function centerOf(chart: ChartLayout, focus: string, seq: string) {
 
 // ─── Карточки и линии ───────────────────────────────────────────────────────
 
+// Opening a side panel immediately would reflow the fitted chart between the
+// two clicks. Only defer a mouse preview that would change the canvas width.
+function useCardClick(selectedId?: string) {
+  const pending = useRef<() => void>(undefined);
+  useEffect(() => () => pending.current?.(), [selectedId]);
+  return useCallback((id: string, clicks: number) => {
+    pending.current?.();
+    if (clicks > 1) return;
+    if (!clicks || selectedId || !fitsProfileBesideChart()) return select(id);
+
+    // An immediate toolbar action (such as Relationship) uses this selection.
+    function finish(event?: PointerEvent) {
+      pending.current?.();
+      if (event?.target instanceof Element && event.target.closest('.canvas')) return;
+      select(id);
+    }
+    const timer = window.setTimeout(finish, 280);
+    window.addEventListener('pointerdown', finish, true);
+    pending.current = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', finish, true);
+      pending.current = undefined;
+    };
+  }, [selectedId]);
+}
+
 export function CardsContent({
   tree,
   chart,
@@ -323,6 +349,7 @@ export function CardsContent({
   tints?: Map<string, string>;
 }) {
   const { show } = useView();
+  const onCardClick = useCardClick(selectedId);
   const highlight = useUi((s) => s.highlight);
   const pathIds = useMemo(() => (highlight && !print ? new Set(highlight.ids) : null), [highlight, print]);
   // Рисуем только то, что попадает в видимую область
@@ -345,11 +372,12 @@ export function CardsContent({
   const issueIds = useMemo(() => new Set(computeIssues(tree).map((i) => i.personIds[0]!)), [tree]);
   // При сильном отдалении текст не читается — рисуем упрощённые карточки
   const paths = chart.paths?.map(({ cls, d }) => <path key={cls} d={d} className={'link classic-' + cls} />);
-  const simple = !print && vp.scale < 0.35;
-  if (simple && cards.length > 250) {
+  const simple = !print && vp.scale < 0.24;
+  const compact = !print && vp.scale < 0.55;
+  if (!print && vp.scale < 0.35 && cards.length > 250) {
     const path = cards.map((c) => 'M' + c.x + ' ' + c.y + 'h' + CARD_W + 'v' + CARD_H + 'h-' + CARD_W + 'Z').join('');
     return (
-      <g className="overview">
+      <g className="overview" data-cards={cards.length}>
         {paths}
         <path d={lines.map((l) => 'M' + l.points.map((p) => p.join(',')).join('L')).join('')} className="link" fill="none" />
         <path
@@ -394,6 +422,8 @@ export function CardsContent({
             person={person}
             selected={c.personId === selectedId}
             focus={c.personId === focusId && !c.duplicate}
+            onCardClick={onCardClick}
+            compact={compact}
             simple={simple}
             photoUrl={show.photo && bytes && photo ? urlFor(bytes) : undefined}
             show={show}
@@ -417,7 +447,7 @@ export function CardsContent({
             !c.duplicate &&
             tree.people[c.personId] && <CardTools key={c.key} box={c} person={tree.people[c.personId]} selected={selectedBox === c} />,
         )}
-      {!print && onQuickAdd && selectedBox && <QuickAdd box={selectedBox} tree={tree} onAdd={onQuickAdd} scale={vp.scale} />}
+      {!print && onQuickAdd && vp.scale >= 0.5 && selectedBox && <QuickAdd box={selectedBox} tree={tree} onAdd={onQuickAdd} scale={vp.scale} />}
     </>
   );
 }
@@ -433,6 +463,8 @@ const Card = memo(function Card({
   person,
   selected,
   focus,
+  onCardClick,
+  compact,
   simple,
   photoUrl,
   show,
@@ -444,6 +476,8 @@ const Card = memo(function Card({
   person: Person;
   selected: boolean;
   focus: boolean;
+  onCardClick: (id: string, clicks: number) => void;
+  compact: boolean;
   simple: boolean;
   photoUrl?: string;
   /** Что показывать: отчество, фамилию, годы */
@@ -464,6 +498,7 @@ const Card = memo(function Card({
   const cls = [
     'card',
     `card-${person.sex}`,
+    simple && 'distant',
     selected && 'selected',
     focus && 'focus',
     box.duplicate && 'duplicate',
@@ -482,7 +517,7 @@ const Card = memo(function Card({
     <g
       className={cls}
       transform={`translate(${box.x} ${box.y})`}
-      onClick={() => select(person.id)}
+      onClick={(event) => onCardClick(person.id, event.detail)}
       onDoubleClick={() => setFocus(person.id)}
       {...contextMenuHandlers(person.id)}
       aria-label={title || t('common.unnamed')}
@@ -496,7 +531,13 @@ const Card = memo(function Card({
         style={tint && !focus ? { fill: `color-mix(in srgb, ${tint} 10%, var(--surface))` } : undefined}
       />
       <rect className="card-stripe" x={0} y={12} width={tint ? 6 : 4} height={CARD_H - 24} rx={2} style={tint ? { fill: tint } : undefined} />
-      {!simple && (
+      {!simple && compact && (
+        <text x={14} y={line2 ? 30 : 43} fontSize={20} fontWeight={600}>
+          {cut(n.given || line1, 12)}
+          {line2 && <tspan x={14} dy={24} fontWeight={400}>{cut(line2, 12)}</tspan>}
+        </text>
+      )}
+      {!compact && (
         <>
           {photo && photoUrl && (
             // Вложенный svg: внутри него координаты 0..AV, и одна общая маска-круг подходит всем карточкам
@@ -519,7 +560,7 @@ const Card = memo(function Card({
           )}
         </>
       )}
-      {hasIssue && (
+      {!simple && hasIssue && (
         <g className="card-issue">
           <title>{t('checks.cardHint')}</title>
           <circle cx={9} cy={5} r={8} />

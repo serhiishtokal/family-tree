@@ -139,12 +139,13 @@ test('create, add father and mother, edit, delete, undo and redo', async ({ page
 
 test('link an existing parent once, retain names and share one history across views', async ({ page: p }) => {
   await load(p, child.replace('0 TRLR', '0 @I2@ INDI\n1 NAME Parent /Test/\n1 SEX F\n0 TRLR'));
-  await p.locator('.card-tools [aria-label^="Add relative"]').click();
+  await expect(p.locator('.card')).toHaveCount(2);
+  await p.getByRole('button', { name: 'Add relative · Tree Example', exact: true }).click();
   await p.getByRole('menuitem', { name: 'Add mother' }).click();
   await dialog(p).getByText('Existing person').click();
   await dialog(p).getByRole('searchbox').fill('Parent');
   await dialog(p).locator('.picker-existing button').click();
-  await expect(p.locator('.identity small')).toContainText('2 people');
+  await expect(p.locator('.identity small')).toContainText('2 people · Families: 1');
   await expect(p.locator('.card')).toHaveCount(2);
   await nav(p, 'Sources');
   await expect(p.locator('.collection')).toContainText('Citations · 1');
@@ -159,6 +160,9 @@ test('link an existing parent once, retain names and share one history across vi
   await undo(p);
   await expect(p.locator('#field-given')).toHaveValue('Tree');
   await undo(p);
+  await expect(p.locator('.identity small')).toContainText('2 people · Families: 0');
+  await expect(p.locator('.card')).toHaveCount(2);
+  await p.locator('.view-picker select').selectOption('family');
   await expect(p.locator('.card')).toHaveCount(1);
 });
 
@@ -389,7 +393,7 @@ test('bounded large-tree overview and searchable, paged people list', async ({ p
   await load(p, data);
   await p.locator('.view-picker select').selectOption('singleTree');
   expect(await p.locator('.card').count()).toBeLessThan(80);
-  await p.locator('.zoom-controls [title^="Show all"]').click();
+  await p.locator('.zoom-controls [title^="Fit to screen"]').click();
   await expect(p.locator('.overview')).toBeVisible();
   await nav(p, 'People');
   await expect(p.locator('.people-list .person-row')).toHaveCount(100);
@@ -1256,4 +1260,73 @@ test('an archive with several trees reopens a bookmarked person in the matching 
   await open(p, bytes);
   await expect(p.locator('#field-given')).toHaveValue('River');
   await expect(p.locator('.tree-name')).toHaveValue('Example');
+});
+
+async function fullyVisiblePeople(page: Page) {
+  return page.locator('.canvas-svg').evaluate((svg) => {
+    const bounds = svg.getBoundingClientRect();
+    return [...svg.querySelectorAll('.card:not(.duplicate) .card-bg')].filter((card) => {
+      const rect = card.getBoundingClientRect();
+      return (
+        rect.left >= bounds.left &&
+        rect.right <= bounds.right &&
+        rect.top >= bounds.top &&
+        rect.bottom <= bounds.bottom
+      );
+    }).length;
+  });
+}
+
+test('Whole tree opens first, fits every person and returns from a double-click in one action', async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 1366, height: 800 });
+  await p.evaluate(() => localStorage.setItem('family-tree.v2.view', JSON.stringify({ chart: 'family' })));
+  await p.reload();
+  await p.locator('.welcome .btn-ghost').click();
+  const { picker, back, forward, focus } = focusControls(p);
+  await expect(picker.locator('option').first()).toHaveText('Whole tree');
+  await expect(picker).toHaveValue('all');
+  await expect.poll(() => fullyVisiblePeople(p)).toBe(32);
+  const initial = await chartPosition(p);
+  await p.locator('.card[aria-label^="Serhii "]').first().dblclick();
+  await expect(focus).toContainText('Serhii');
+  await expect(p.locator('#field-given')).toHaveValue('Serhii');
+  await expect(dialog(p)).not.toBeVisible();
+  await expect.poll(async () => (await chartPosition(p)).scale).toBeGreaterThan(initial.scale);
+  await p.getByRole('button', { name: 'Show whole tree' }).click();
+  await expect(p.locator('.editor')).toHaveCount(0);
+  await expect.poll(() => fullyVisiblePeople(p)).toBe(32);
+  await expect.poll(() => chartPosition(p)).toEqual(initial);
+  await back.click();
+  await expect(p.locator('#field-given')).toHaveValue('Serhii');
+  await forward.click();
+  await expect.poll(() => fullyVisiblePeople(p)).toBe(32);
+  await picker.selectOption('ancestors');
+  await p.getByRole('button', { name: 'Fit to screen (0)' }).click();
+  expect(await fullyVisiblePeople(p)).toBeLessThan(32);
+  await picker.selectOption('all');
+  await expect.poll(() => fullyVisiblePeople(p)).toBe(32);
+  await p.setViewportSize({ width: 375, height: 720 });
+  await expect.poll(() => fullyVisiblePeople(p)).toBe(32);
+});
+
+test('Resume preserves the chosen chart but opening a different tree starts with Whole tree', async ({
+  page: p,
+}) => {
+  await p.locator('.welcome .btn-ghost').click();
+  const { picker } = focusControls(p);
+  await picker.selectOption('family');
+  await p.locator('.home-link').click();
+  await p.getByText('Resume', { exact: true }).click();
+  await expect(picker).toHaveValue('family');
+  await p.getByText('Exit example').click();
+  await p.locator('.welcome-language').selectOption('uk');
+  await load(p, sibling);
+  await expect(picker).toHaveValue('all');
+  await expect(picker.locator('option').first()).toHaveText('Усе дерево');
+  await picker.selectOption('family');
+  await p.getByRole('button', { name: 'Показати все дерево' }).click();
+  await expect(picker).toHaveValue('all');
+  await expect.poll(() => fullyVisiblePeople(p)).toBe(2);
 });
