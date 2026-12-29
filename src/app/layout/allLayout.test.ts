@@ -3,7 +3,7 @@ import { createBigTree, createDemoTree } from '../model/demo';
 import { addPerson, createTree, linkChild, linkPartners } from '../model/ops';
 import type { TreeData } from '../model/types';
 import { layoutAll } from './treeLayout';
-import { CARD_H, CARD_W, ROW, type ChartLayout } from './types';
+import { CARD_H, CARD_W, WHOLE_ROW, type ChartLayout } from './types';
 
 // «Всё древо» (1.8): все люди на одной схеме.
 
@@ -54,8 +54,8 @@ describe('всё древо', () => {
   it('поколения на своих строках: ребёнок ниже родителя на одну строку', () => {
     const l = layoutAll(demo, idOf(demo, 'Алексей'));
     const y = (name: string) => l.cards.find((c) => c.personId === idOf(demo, name) && !c.duplicate)!.y;
-    expect(y('Сергей') - y('Иван')).toBe(ROW);
-    expect(y('Алексей') - y('Сергей')).toBe(ROW);
+    expect(y('Сергей') - y('Иван')).toBe(WHOLE_ROW);
+    expect(y('Алексей') - y('Сергей')).toBe(WHOLE_ROW);
   });
 
   it('несвязанные семьи в одном файле тоже видны', () => {
@@ -88,5 +88,88 @@ describe('всё древо', () => {
     const l = layoutAll(big, Object.keys(big.people)[0]!);
     expect(performance.now() - start).toBeLessThan(2000);
     expectEveryoneOnce(big, l);
+  });
+});
+
+describe('whole tree alignment', () => {
+  function unevenBranches() {
+    const tree = createTree('Test');
+    function family(id: string, partners: string[], kids: string[]) {
+      for (const key of [...partners, ...kids]) {
+        tree.people[key] = { id: key, names: { given: key }, sex: 'U' };
+      }
+      tree.families[id] = {
+        id,
+        status: 'married',
+        partners,
+        children: kids.map((id) => ({ id, relation: 'birth' })),
+      };
+    }
+    family('parents', ['father', 'mother'], ['selected', 'sibling']);
+    for (const side of ['father', 'mother']) {
+      const relatives = Array.from({ length: side === 'father' ? 8 : 3 }, (_, i) => side + i);
+      family(side, [side + 'A', side + 'B'], [side, ...relatives]);
+      for (const id of relatives) {
+        family(id, [id, id + 'partner'], [id + 'a', id + 'b', id + 'c']);
+        family(id + 'other', [id + 'X', id + 'Y'], [id + 'partner', id + 'neighbour']);
+      }
+    }
+    return tree;
+  }
+
+  it.each([false, true])(
+    'keeps both ancestral branches close despite large in-law families (horizontal = %s)',
+    (horizontal) => {
+      const tree = unevenBranches();
+      const chart = layoutAll(tree, 'selected', horizontal);
+      expectNoOverlaps(chart);
+      expectEveryoneOnce(tree, chart);
+      const family = ['selected', 'father', 'mother', 'fatherA', 'fatherB', 'motherA', 'motherB'];
+      const positions = chart.cards
+        .filter((c) => family.includes(c.personId))
+        .map((c) => (horizontal ? c.y : c.x));
+      const width = horizontal ? CARD_H : CARD_W;
+      expect(positions).toHaveLength(7);
+      expect(Math.max(...positions) - Math.min(...positions) + width).toBeLessThan(6 * width);
+      const links = chart.lines.filter((l) => l.childId);
+      expect(links).toHaveLength(Object.values(tree.families).reduce((n, f) => n + f.children.length, 0));
+      for (const link of links) {
+        const child = chart.cards.find((c) => c.personId === link.childId)!;
+        const end = link.points.at(-1)!;
+        expect(end[0]).toBeCloseTo(child.x + (horizontal ? 0 : CARD_W / 2));
+        expect(end[1]).toBeCloseTo(child.y + (horizontal ? CARD_H / 2 : 0));
+      }
+    },
+  );
+
+  it('keeps separate lanes for unrelated families and space above missing parent buttons', () => {
+    const tree = unevenBranches();
+    const chart = layoutAll(tree, 'selected');
+    const horizontal = chart.lines.filter((l) => !l.familyId && l.points[0][1] === l.points[1][1]);
+    expect(horizontal.length).toBeGreaterThan(1);
+    for (const [i, line] of horizontal.entries()) {
+      const [[a, y], [b]] = line.points;
+      const next = chart.cards.filter((c) => c.y > y).map((c) => c.y - y);
+      expect(Math.min(...next)).toBeGreaterThan(40);
+      for (const other of horizontal.slice(i + 1)) {
+        const [[c, y2], [d]] = other.points;
+        if (y === y2) expect(b < c || d < a).toBe(true);
+      }
+    }
+  });
+
+  it('retains the reference-card layout for relatives with conflicting generation ranks', () => {
+    const tree = unevenBranches();
+    // Two members of the same generation have partners from different generations.
+    tree.families.cross = {
+      id: 'cross',
+      status: 'partners',
+      partners: ['sibling', 'mother0partner'],
+      children: [],
+    };
+    const chart = layoutAll(tree, 'selected');
+    expectEveryoneOnce(tree, chart);
+    expectNoOverlaps(chart);
+    expect(chart.cards.some((c) => c.duplicate)).toBe(true);
   });
 });

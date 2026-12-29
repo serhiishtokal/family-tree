@@ -184,7 +184,9 @@ function applyBookmark(state: RouterState, page: ViewMode, s: Session) {
   setView({ mode: page, chart: DEFAULT_CHART, artDescRoot: undefined });
   restoreView({
     selectedId: exists(person) ? person : undefined,
-    focusId: exists(focus) ? focus : tree.rootPersonId,
+    // With no explicit chart center, a fresh profile link starts at that
+    // person. In-tab history still restores its exact selection and center.
+    focusId: exists(focus) ? focus : page === 'tree' && exists(person) ? person : tree.rootPersonId,
     navigation: exists(focus) || exists(person) ? { frame: 'person' } : newNavigation(),
     tab: 'main',
   });

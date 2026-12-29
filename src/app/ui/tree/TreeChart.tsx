@@ -8,7 +8,7 @@ import { ancestry, ancestryLines } from '../../layout/ancestry';
 import { layoutButterfly } from '../../layout/butterflyLayout';
 import { FAN_CENTER_R, layoutCircle, layoutFan, type FanSegment } from '../../layout/fanLayout';
 import { layoutAll, layoutAncestors, layoutDescendants, layoutFamily } from '../../layout/treeLayout';
-import { CARD_H, CARD_W, type Bounds, type CardBox, type ChartLayout } from '../../layout/types';
+import { boundsOf, CARD_H, CARD_W, type Bounds, type CardBox, type ChartLayout } from '../../layout/types';
 import type { Person, TreeData } from '../../model/types';
 import { select, setFocus, useApp } from '../../state/store';
 import { fitsProfileBesideChart, ROTATABLE, useView, type ChartKind, type ColorMode, type ShowOptions } from '../../state/view';
@@ -68,6 +68,20 @@ export function TreeChart() {
     [layout, tints],
   );
 
+  // Keep the layout stable on an ordinary click. The camera can reveal
+  // the highlighted branch without moving cards relative to each other.
+  const branch = useMemo(() => {
+    if (view.chart !== 'all' || layout?.kind !== 'cards' || !focus || highlight) return;
+    const id = selectedId ?? focus;
+    const ids = ancestry(tree, id).people;
+    const cards = layout.chart.cards.filter(c => !c.duplicate && (c.personId === id || ids.has(c.personId)));
+    const person = cards.find(c => c.personId === id);
+    if (!person) return;
+    const bounds = boundsOf(cards);
+    if (!horizontal) bounds.minY -= 44;
+    return { id, x: person.x + CARD_W / 2, y: person.y + CARD_H / 2, bounds };
+  }, [tree, layout, focus, selectedId, view.chart, horizontal, highlight]);
+
   if (!focus || !layout) return null;
 
   // Центрируем на человеке-центре при смене центра или вида (но не при каждой правке)
@@ -88,6 +102,7 @@ export function TreeChart() {
         cardChart={layout.kind === 'cards'}
         bounds={layout.kind === 'cards' && !horizontal ? { ...layout.bounds, minY: layout.bounds.minY - 44 } : layout.bounds}
         center={center}
+        branch={branch}
         anchor={anchor}
         label={t('tree.canvasLabel')}
         onBackgroundClick={() => select(undefined)}

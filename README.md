@@ -34,9 +34,9 @@ Choose English, Українська, Русский or O‘zbek on the welcome 
 
 **Home** and the Family Tree logo take you to the start page. **Resume** returns to the open archive, including unsaved edits. Close the archive before opening a different one. **Exit example** leaves the untouched example immediately. Once you edit it, you get the usual save options.
 
-**Whole tree** opens first and fits everyone on the canvas. For large trees, zoom in or search to read individual cards. Choose **Show whole tree** beside the zoom controls to close the profile and return to the overview. **Fit to screen** fits only the current chart.
+**Whole tree** opens first and fits everyone on the canvas. It arranges partners side by side and keeps the nearest two generations of ancestors near the focused person. Double-click to center a different branch. A single click highlights the branch without rearranging cards. For large trees, zoom in or search to read individual cards. Choose **Show whole tree** beside the zoom controls to close the profile and return to the overview. **Fit to screen** fits only the current chart.
 
-**Back** and **Forward** follow the same history as the browser. Use them to revisit pages, profiles and focused people with their previous view, filters, scroll position and chart zoom. Double-click a person or choose **Center chart** from the card menu. The crosshair returns to the starting person. Undo and redo apply to edits only.
+**Back** and **Forward** follow the same history as the browser. Use them to revisit pages, profiles and focused people with their previous view, filters, scroll position and chart zoom. You can also choose **Center chart** from a person’s card menu. The crosshair returns to the starting person. Undo and redo apply to edits only.
 
 Every section has its own address, such as `#/people`, `#/timeline` or `#/settings`. Profile bookmarks use random record IDs. A bookmark contains no archive, so after a refresh, reopen the same saved file to return to a person. Importing the original GEDCOM again creates new IDs. Treat bookmarks as private because they can identify records to someone with the matching archive.
 

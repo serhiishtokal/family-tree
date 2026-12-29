@@ -82,7 +82,9 @@ export function address(stop: Visit) {
   } = stop;
   const path = paths[mode];
   if (mode === 'list' && isPersonKey(selectedId)) return path + '/' + selectedId;
-  const base = mode === 'tree' && focusId !== stop.rootId && isPersonKey(focusId) ? path + '/' + focusId : path;
+  const base = mode === 'tree' && focusId !== selectedId && focusId !== stop.rootId && isPersonKey(focusId)
+    ? path + '/' + focusId
+    : path;
   if ((mode === 'tree' || mode === 'timeline' || mode === 'calendar') && isPersonKey(selectedId)) {
     return base + '/profile/' + selectedId;
   }

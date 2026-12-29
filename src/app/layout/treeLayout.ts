@@ -1,3 +1,4 @@
+import { arrange } from './arrange';
 import { approxYear } from '../model/dates';
 import { childrenOf, parentFamiliesOf, siblingsOf, spousesOf, unionsOf } from '../model/queries';
 import type { ChildRelation, Family, PersonId, TreeData } from '../model/types';
@@ -7,6 +8,7 @@ import {
   COUPLE_GAP,
   H_GAP,
   V_GAP,
+  WHOLE_ROW,
   boundsOf,
   transformLine,
   type CardBox,
@@ -481,7 +483,127 @@ function* collectIds(n: DNode): Generator<PersonId> {
 const ALL_DEPTH = 1000;
 
 export function layoutAll(tree: TreeData, focusId: PersonId, horizontal = false): ChartLayout {
-  return withDims(horizontal, () => allRaw(tree, focusId));
+  return withDims(horizontal, () => alignedWhole(tree, focusId) ?? allRaw(tree, focusId));
+}
+
+// Place all connected generations together before drawing the lines. When
+// the same person must appear on different levels (e.g. cousins from
+// different generations), keep the branch layout with reference cards.
+function alignedWhole(tree: TreeData, focusId: PersonId): ChartLayout | undefined {
+  const b = new Builder();
+  const root = tree.people[focusId] ? focusId : Object.keys(tree.people)[0];
+  if (!root) return b.result();
+  const row = D === VERTICAL ? WHOLE_ROW : ROW_();
+  const { pos, families } = arrange(tree, root, { ...D, row }, 'whole');
+  for (const [personId, p] of pos) {
+    b.card({ personId, x: p.x - D.w / 2, y: p.y - D.h / 2, role: 'main' });
+  }
+
+  type Bus = {
+    familyId: string;
+    from: number;
+    left: number;
+    right: number;
+    x: number;
+    kids: string[];
+    lane: number;
+  };
+  const rows = new Map<number, Bus[]>();
+  for (const { id, parents, kids } of families) {
+    const ps = parents.map((p) => pos.get(p)!).sort((a, b) => a.x - b.x);
+    if (!ps.length) {
+      // Siblings with neither parent on file still share a connector.
+      if (kids.length > 1) {
+        const points = kids.map((k) => pos.get(k)!);
+        const y = points[0].y - D.h / 2 - 20;
+        const xs = points.map((p) => p.x);
+        b.line([
+          [Math.min(...xs), y],
+          [Math.max(...xs), y],
+        ]);
+        for (const p of points)
+          b.line([
+            [p.x, y],
+            [p.x, p.y - D.h / 2],
+          ]);
+      }
+      continue;
+    }
+    const a = ps[0],
+      z = ps.at(-1)!;
+    if (a.y !== z.y || kids.some((k) => pos.get(k)!.y !== a.y + row)) return undefined;
+    const x = (a.x + z.x) / 2;
+    const bottom = a.y + D.h / 2;
+    let from = bottom;
+    if (ps.length === 2) {
+      const adjacent = z.x - a.x <= D.w + D.coupleGap + 0.1;
+      from = adjacent ? a.y : bottom + 12;
+      b.line(
+        adjacent
+          ? [
+              [a.x + D.w / 2, a.y],
+              [z.x - D.w / 2, a.y],
+            ]
+          : [
+              [a.x, bottom],
+              [a.x, from],
+              [z.x, from],
+              [z.x, bottom],
+            ],
+        tree.families[id].status === 'divorced',
+        { familyId: id },
+      );
+    }
+    if (!kids.length) continue;
+    const xs = [x, ...kids.map((k) => pos.get(k)!.x)];
+    const list = rows.get(bottom) ?? [];
+    list.push({ familyId: id, from, left: Math.min(...xs), right: Math.max(...xs), x, kids, lane: 0 });
+    rows.set(bottom, list);
+  }
+  for (const [bottom, buses] of rows) {
+    // Reuse a lane only after the previous family has ended. Spacing is
+    // adapted to the number of overlapping ranges on this generation.
+    const ends: number[] = [];
+    buses.sort((a, b) => a.left - b.left || a.right - b.right);
+    for (const bus of buses) {
+      const available = ends.findIndex((x) => x + 5 < bus.left);
+      bus.lane = available < 0 ? ends.length : available;
+      ends[bus.lane] = bus.right;
+    }
+    // Leave room for the lower card's Add parent controls and the upper card's plus button.
+    const upper = 18,
+      lower = row - D.h - (D === VERTICAL ? 46 : 14);
+    const spacing = Math.min(9, (lower - upper) / Math.max(1, ends.length - 1));
+    for (const { familyId, x, from, left, right, kids, lane } of buses) {
+      const y = bottom + (upper + lower) / 2 + (lane - (ends.length - 1) / 2) * spacing;
+      b.line(
+        [
+          [x, from],
+          [x, y],
+        ],
+        false,
+        { familyId },
+      );
+      if (left !== right)
+        b.line([
+          [left, y],
+          [right, y],
+        ]);
+      for (const [i, childId] of kids.entries()) {
+        const child = pos.get(childId)!;
+        const dashed = tree.families[familyId].children[i].relation !== 'birth';
+        b.line(
+          [
+            [child.x, y],
+            [child.x, child.y - D.h / 2],
+          ],
+          dashed,
+          { familyId, childId, lead: [[x, y]] },
+        );
+      }
+    }
+  }
+  return b.result();
 }
 
 /**

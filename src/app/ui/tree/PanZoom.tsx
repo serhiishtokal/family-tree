@@ -1,7 +1,7 @@
 import { Map as MapIcon, Maximize2, Minus, Network, Plus } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Bounds } from '../../layout/types';
+import { CARD_W, CARD_H, type Bounds } from '../../layout/types';
 import { setView, useView } from '../../state/view';
 import { showWholeTree, useApp } from '../../state/store';
 import { positionOf, rememberPosition, type Navigation } from '../../state/navigation';
@@ -27,6 +27,14 @@ interface Transform {
   y: number;
   k: number;
   fitted?: boolean;
+  framed?: boolean;
+}
+
+interface Branch {
+  id: string;
+  x: number;
+  y: number;
+  bounds: Bounds;
 }
 
 /** Прямоугольник для мини-карты (карточка в координатах схемы) */
@@ -53,9 +61,44 @@ const CULL_MARGIN = 300;
 
 const clampK = (k: number) => Math.min(MAX_K, Math.max(MIN_K, k));
 
+// Shift as little as possible. If one axis cannot contain the whole family
+// at the user's zoom, keep the selected card visible on that axis.
+function revealBranch(branch: Branch, size: { w: number; h: number }, view: Transform): Transform {
+  const { bounds, x, y } = branch;
+  const { k } = view;
+  function shift(start: number, end: number, length: number, center: number, card: number, offset: number) {
+    const padding = 22;
+    if ((end - start) * k > length - 2 * padding) {
+      start = center - card / 2;
+      end = center + card / 2;
+    }
+    const min = padding - start * k,
+      max = length - padding - end * k;
+    return min > max ? length / 2 - center * k : Math.max(min, Math.min(max, offset));
+  }
+  return {
+    k,
+    x: shift(bounds.minX, bounds.maxX, size.w, x, CARD_W, view.x),
+    y: shift(bounds.minY, bounds.maxY, size.h, y, CARD_H, view.y),
+  };
+}
+
+// A deliberate focus or a profile bookmark should show the two nearest
+// generations when they fit at a readable scale. Manual zoom stays independent.
+function frameBranch(branch: Branch, size: { w: number; h: number }, zoom: number): Transform {
+  const { bounds, x, y } = branch;
+  const fit = Math.min(
+    (size.w - 44) / (bounds.maxX - bounds.minX),
+    (size.h - 44) / (bounds.maxY - bounds.minY),
+  );
+  const k = Math.min(zoom, Math.max(0.65, fit));
+  return { ...revealBranch(branch, size, { k, x: size.w / 2 - x * k, y: size.h / 2 - y * k }), framed: true };
+}
+
 export function PanZoom({
   bounds,
   center,
+  branch,
   anchor,
   children,
   label,
@@ -65,6 +108,7 @@ export function PanZoom({
 }: {
   bounds: Bounds;
   center: CenterRequest | null;
+  branch?: Branch;
   // Use the focused card as a stable reference even while centered on a relationship path.
   anchor: CenterRequest | null;
   children: (vp: Viewport) => ReactNode;
@@ -114,17 +158,24 @@ export function PanZoom({
   const lastSize = useRef(size);
   const lastSeq = useRef<string | null>(null);
   const lastVisit = useRef<Navigation | null>(null);
+  const lastBranch = useRef<string | undefined>(undefined);
 
   useLayoutEffect(() => {
     if (!measured || !center) return;
     const old = lastSize.current;
     lastSize.current = size;
     const changedVisit = lastVisit.current !== navigation;
+    const changedBranch = lastBranch.current !== branch?.id;
+    lastBranch.current = branch?.id;
     if (!changedVisit && center.seq === lastSeq.current) {
       setTf((cur) => {
         if (cur.fitted) return fitted;
-        if (old.w === size.w && old.h === size.h) return cur;
-        return { ...cur, x: cur.x + (size.w - old.w) / 2, y: cur.y + (size.h - old.h) / 2 };
+        const resized = old.w !== size.w || old.h !== size.h;
+        if (!resized && !changedBranch) return cur;
+        const shifted = { ...cur, x: cur.x + (size.w - old.w) / 2, y: cur.y + (size.h - old.h) / 2 };
+        if (!branch) return shifted;
+        if (cur.framed && !changedBranch) return frameBranch(branch, size, cur.k);
+        return revealBranch(branch, size, shifted);
       });
       return;
     }
@@ -148,9 +199,10 @@ export function PanZoom({
     }
     setTf((cur) => {
       const k = first ? minimum : Math.max(cur.k, minimum);
+      if (focusPerson && branch) return frameBranch(branch, size, k);
       return { x: size.w / 2 - center.x * k, y: size.h / 2 - center.y * k, k };
     });
-  }, [center, anchor, size, measured, fitted, cardChart, chart, navigation]);
+  }, [center, anchor, branch, size, measured, fitted, cardChart, chart, navigation]);
 
   useLayoutEffect(() => {
     if (!measured || !anchor) return;
@@ -255,16 +307,16 @@ export function PanZoom({
         fit();
         break;
       case 'ArrowLeft':
-        setTf((c) => ({ ...c, fitted: false, x: c.x + STEP }));
+        setTf((c) => ({ ...c, fitted: false, framed: false, x: c.x + STEP }));
         break;
       case 'ArrowRight':
-        setTf((c) => ({ ...c, fitted: false, x: c.x - STEP }));
+        setTf((c) => ({ ...c, fitted: false, framed: false, x: c.x - STEP }));
         break;
       case 'ArrowUp':
-        setTf((c) => ({ ...c, fitted: false, y: c.y + STEP }));
+        setTf((c) => ({ ...c, fitted: false, framed: false, y: c.y + STEP }));
         break;
       case 'ArrowDown':
-        setTf((c) => ({ ...c, fitted: false, y: c.y - STEP }));
+        setTf((c) => ({ ...c, fitted: false, framed: false, y: c.y - STEP }));
         break;
       default:
         return;

@@ -1381,3 +1381,45 @@ test('selecting a person traces only their parents and grandparents, without cha
   await expect(ancestors).toHaveCount(0);
   await expect(p.locator('.toolbar-buttons > button').first()).toBeDisabled();
 });
+
+test('a tree profile link frames the person and both ancestral branches beside the editor', async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 1366, height: 800 });
+  await p.locator('.welcome .btn-ghost').click();
+  await p.locator('.card[aria-label^="Serhii "]').first().click();
+  await expect(p.locator('#field-given')).toHaveValue('Serhii');
+  const url = p.url();
+  const saved = await save(p);
+  await p.reload();
+  await open(p, saved.bytes);
+  await expect(p).toHaveURL(url);
+  const relatives = p.locator('.card:is(.ancestor,.selected):not(.duplicate) .card-bg');
+  const checkFrame = async () => {
+    await expect(p.locator('.card.focus')).toContainText('Serhii');
+    await expect
+      .poll(() =>
+        relatives.evaluateAll(
+          (cards) =>
+            cards.filter((card) => {
+              const box = card.getBoundingClientRect();
+              const svg = card.closest('.canvas-svg')!.getBoundingClientRect();
+              return (
+                box.left >= svg.left &&
+                box.top >= svg.top &&
+                box.right <= svg.right &&
+                box.bottom <= svg.bottom &&
+                box.width >= 110
+              );
+            }).length,
+        ),
+      )
+      .toBe(7);
+  };
+  await checkFrame();
+  await p.getByRole('button', { name: 'Show whole tree' }).click();
+  await expect.poll(() => fullyVisiblePeople(p)).toBe(32);
+  await p.goBack();
+  await checkFrame();
+  await expect(p.locator('.toolbar-buttons > button').first()).toBeDisabled();
+});

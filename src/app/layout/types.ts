@@ -10,6 +10,8 @@ export const COUPLE_GAP = 20;
 /** Между поколениями */
 export const V_GAP = 64;
 export const ROW = CARD_H + V_GAP;
+// In the whole tree, long connectors share the gap with missing-parent buttons.
+export const WHOLE_ROW = CARD_H + 94;
 
 export type CardRole = 'main' | 'spouse' | 'sibling' | 'halfSibling';
 
