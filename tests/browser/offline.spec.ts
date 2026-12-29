@@ -1331,21 +1331,25 @@ test('Resume preserves the chosen chart but opening a different tree starts with
   await expect.poll(() => fullyVisiblePeople(p)).toBe(2);
 });
 
-test('selecting a person traces only their parents and grandparents, without changing focus or records', async ({
+test('selecting a person traces every ancestor and descendant without changing focus or records', async ({
   page: p,
 }) => {
   await p.locator('.welcome .btn-ghost').click();
   const { focus, picker } = focusControls(p);
-  const links = p.locator('.ancestry-lines polyline');
+  const links = p.locator('.lineage-lines path');
   const ancestors = p.locator('.card.ancestor:not(.duplicate)');
+  const descendants = p.locator('.card.descendant:not(.duplicate)');
   await expect(links).toHaveCount(0);
   await focus.click();
-  await expect(ancestors).toHaveCount(6);
+  await expect(ancestors).toHaveCount(14);
+  await expect(descendants).toHaveCount(2);
+  await expect(descendants.filter({ hasText: 'Artem' })).toHaveCount(1);
+  await expect(descendants.filter({ hasText: 'Sofiia' })).toHaveCount(1);
   await expect(ancestors.filter({ hasText: 'Serhii' })).toHaveCount(1);
   await expect(ancestors.filter({ hasText: 'Halyna' })).toHaveCount(1);
-  await expect(ancestors.filter({ hasText: 'Petro' })).toHaveCount(0);
+  await expect(ancestors.filter({ hasText: 'Petro' })).toHaveCount(1);
   await expect(ancestors.filter({ hasText: 'Kira' })).toHaveCount(0);
-  await expect(p.locator('.ancestry-lines')).toBeVisible();
+  await expect(p.locator('.lineage-lines')).toBeVisible();
   expect(
     await links.first().evaluate((el) => {
       const style = getComputedStyle(el);
@@ -1358,28 +1362,69 @@ test('selecting a person traces only their parents and grandparents, without cha
   ).toBe(true);
   await p.locator('.card[aria-label^="Serhii "]').first().click();
   await expect(focus).toHaveAttribute('aria-label', /^Oleksii /);
+  await expect(ancestors).toHaveCount(6);
+  await expect(descendants).toHaveCount(7);
+  await expect(descendants.filter({ hasText: 'Daryna' })).toHaveCount(1);
+  await expect(p.locator('.lineage-lines path[stroke-dasharray]')).toBeAttached();
   await expect(ancestors.filter({ hasText: 'Petro' })).toHaveCount(1);
   await expect(ancestors.filter({ hasText: 'Halyna' })).toHaveCount(0);
   await p.goBack();
+  await expect(descendants).toHaveCount(2);
   await expect(ancestors.filter({ hasText: 'Halyna' })).toHaveCount(1);
   await p.locator('.rotate-btn').click();
-  await expect(p.locator('.ancestry-lines')).toBeVisible();
+  await expect(p.locator('.lineage-lines')).toBeVisible();
   await p.locator('.rotate-btn').click();
-  for (const kind of ['singleTree', 'family', 'ancestors', 'butterfly']) {
+  for (const kind of ['singleTree', 'family', 'ancestors', 'descendants', 'butterfly']) {
     await picker.selectOption(kind);
     await expect(links.first()).toBeAttached();
   }
   await picker.selectOption('fan');
-  await expect(p.locator('.fan-seg.ancestor')).toHaveCount(6);
+  await expect(p.locator('.fan-seg.ancestor')).toHaveCount(14);
+  await picker.selectOption('circle');
+  await expect(p.locator('.fan-seg.descendant')).toHaveCount(2);
   await picker.selectOption('tree:ancestors');
-  await expect(p.locator('.art-branch.ancestor').first()).toBeAttached();
+  await expect(p.locator('.art-branch.in-lineage').first()).toBeAttached();
+  await picker.selectOption('tree:full');
+  await expect(p.locator('.art-root-branch.in-lineage')).toHaveCount(2);
+  await picker.selectOption('tree:descendants');
+  await expect(p.locator('.art-branch.in-lineage')).toHaveCount(2);
   await picker.selectOption('tree:clan');
-  await expect(p.locator('.grove-link.child.on-path')).toHaveCount(3);
+  await expect(p.locator('.grove-link.child.on-path')).toHaveCount(9);
   await picker.selectOption('family');
   await p.locator('.editor-head-actions button').last().click();
   await expect(links).toHaveCount(0);
   await expect(ancestors).toHaveCount(0);
+  await expect(descendants).toHaveCount(0);
   await expect(p.locator('.toolbar-buttons > button').first()).toBeDisabled();
+});
+
+test('whole tree draws the highlighted lines to the last generation in both directions', async ({ page: p }) => {
+  await p.locator('.welcome .btn-ghost').click();
+  const select = (name: string) => p.locator('.card[aria-label^="' + name + ' "]').first().click();
+  // Check the actual SVG stroke just above each card, independently of its outline.
+  const incoming = () => p.locator('.card').evaluateAll((cards) => {
+    const paths = Array.from(document.querySelectorAll<SVGPathElement>('.lineage-lines path'));
+    return cards.filter((card) => {
+      const { e, f } = (card as SVGGElement).transform.baseVal.getItem(0).matrix;
+      const width = card.querySelector<SVGRectElement>('.card-bg')!.width.baseVal.value;
+      // Sample across a dash and its gap for adopted children at the fitted zoom.
+      return paths.some((path) => [3, 10, 17, 24].some((dy) => path.isPointInStroke(new DOMPoint(e + width / 2, f - dy))));
+    }).map((card) => card.getAttribute('aria-label')!.split(' ')[0]).sort();
+  });
+  await select('Petro');
+  await expect(p.locator('.card.descendant')).toHaveCount(12);
+  await expect(p.locator('.card.ancestor')).toHaveCount(0);
+  await expect.poll(incoming).toEqual([
+    'Artem', 'Daryna', 'Dmytro', 'Iryna', 'Ivan', 'Maksym', 'Oleksii', 'Olha', 'Serhii', 'Sofiia', 'Tetiana', 'Viktor',
+  ]);
+  await select('Artem');
+  await expect(p.locator('.card.ancestor')).toHaveCount(16);
+  await expect(p.locator('.card.descendant')).toHaveCount(0);
+  await expect.poll(incoming).toEqual(['Artem', 'Halyna', 'Ivan', 'Nina', 'Oleksii', 'Olena', 'Serhii', 'Taras']);
+  await expect(p.locator('.card.ancestor[aria-label^="Petro "]')).toHaveCount(1);
+  await expect(p.locator('.card.ancestor[aria-label^="Sofiia "]')).toHaveCount(0);
+  await p.locator('.canvas-svg').click({ position: { x: 8, y: 8 } });
+  await expect(p.locator('.lineage-lines, .card.ancestor, .card.descendant')).toHaveCount(0);
 });
 
 test('a tree profile link frames the person and both ancestral branches beside the editor', async ({

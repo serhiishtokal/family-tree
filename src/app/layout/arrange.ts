@@ -1,5 +1,5 @@
 import type { TreeData } from '../model/types';
-import { ancestry } from './ancestry';
+import { nearestAncestors } from './lineage';
 
 interface Family {
   id: string;
@@ -185,7 +185,7 @@ export function arrange(tree: TreeData, root: string, spacing: Spacing, mode: 'w
         // Include both partners' parents, then the focused person's own
         // grandparents. Large in-law branches should not divide those pairs.
         for (const link of anchor.links) if (link.g.y < anchor.y) central.add(link.g);
-        for (const id of ancestry(tree, component[0]).people) central.add(group.get(id)!);
+        for (const id of nearestAncestors(tree, component[0])) central.add(group.get(id)!);
         seed(anchor);
         alignRows(rows, GAP, central);
       } else alignRows(rows, GAP);

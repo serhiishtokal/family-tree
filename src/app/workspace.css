@@ -762,32 +762,33 @@ button.brand:hover .brand-name {
   stroke-width: 0.8;
 }
 
-/* Selection follows the two nearest generations, behind card hit targets. */
-.ancestry-lines {
+/* Highlight direct lines behind card hit targets at every zoom level. */
+.lineage-lines {
   fill: none;
   stroke: var(--accent);
   stroke-linejoin: round;
   stroke-linecap: round;
   pointer-events: none;
 }
-.ancestry-lines polyline {
+.lineage-lines path {
   vector-effect: non-scaling-stroke;
 }
-.canvas-svg .card.ancestor .card-bg,
-.canvas-svg .fan-seg.ancestor .fan-bg,
-.canvas-svg .fan-root.ancestor .fan-bg {
+.canvas-svg .card:is(.ancestor, .descendant) .card-bg,
+.canvas-svg .fan-seg:is(.ancestor, .descendant) .fan-bg,
+.canvas-svg .fan-root:is(.ancestor, .descendant) .fan-bg {
   stroke: var(--accent);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
-.canvas-svg .card.distant.ancestor .card-bg {
+.canvas-svg .card.distant:is(.ancestor, .descendant) .card-bg {
   fill: color-mix(in srgb, var(--accent) 45%, var(--surface));
   stroke-width: 1;
 }
-.canvas-svg .art-branches .ancestor {
+.canvas-svg .art-branches .in-lineage {
   stroke: var(--accent);
 }
-.canvas-svg .art-person.ancestor > .art-main .art-disc {
+.canvas-svg .art-person:is(.ancestor, .descendant) > .art-main .art-disc,
+.canvas-svg .art-spouse:is(.selected, .ancestor, .descendant) .art-disc {
   stroke: var(--accent) !important;
   stroke-width: 4;
 }

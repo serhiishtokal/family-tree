@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { layoutArtAncestors, layoutArtFull, layoutArtTree, type ArtTreeLayout } from '../../layout/artTreeLayout';
 import { layoutArtGrove } from '../../layout/artGroveLayout';
 import { countDescendants, descendantRoots } from '../../model/generations';
-import { ancestry, ancestryLines } from '../../layout/ancestry';
+import { lineage, lineageLines, nearestAncestors, type LineageRole } from '../../layout/lineage';
 import { layoutButterfly } from '../../layout/butterflyLayout';
 import { FAN_CENTER_R, layoutCircle, layoutFan, type FanSegment } from '../../layout/fanLayout';
 import { layoutAll, layoutAncestors, layoutDescendants, layoutFamily } from '../../layout/treeLayout';
@@ -73,7 +73,7 @@ export function TreeChart() {
   const branch = useMemo(() => {
     if (view.chart !== 'all' || layout?.kind !== 'cards' || !focus || highlight) return;
     const id = selectedId ?? focus;
-    const ids = ancestry(tree, id).people;
+    const ids = nearestAncestors(tree, id);
     const cards = layout.chart.cards.filter(c => !c.duplicate && (c.personId === id || ids.has(c.personId)));
     const person = cards.find(c => c.personId === id);
     if (!person) return;
@@ -368,13 +368,20 @@ export function CardsContent({
   const onCardClick = useCardClick(selectedId);
   const highlight = useUi((s) => s.highlight);
   const pathIds = useMemo(() => (highlight && !print ? new Set(highlight.ids) : null), [highlight, print]);
-  const trace = useMemo(() => ancestry(tree, print || highlight ? undefined : selectedId), [tree, selectedId, print, highlight]);
-  const tracedLines = useMemo(() => ancestryLines(chart, trace), [chart, trace]);
-  const ancestryOverlay = tracedLines.length > 0 && (
-    <g className="ancestry-lines" aria-hidden="true" strokeWidth={Math.min(4, Math.max(1.4, vp.scale * 4))}>
-      {tracedLines.map((line) => (
-        <polyline key={line.key} points={line.points.join(' ')} strokeDasharray={line.dashed ? '6 5' : undefined} />
-      ))}
+  const trace = useMemo(() => lineage(tree, print || highlight ? undefined : selectedId), [tree, selectedId, print, highlight]);
+  // A single selection may span thousands of links. Batch them by stroke
+  // so panning and zooming don't rebuild an SVG element per connector.
+  const traced = useMemo(() => {
+    const solid: string[] = [], dashed: string[] = [];
+    for (const line of lineageLines(chart, trace)) {
+      (line.dashed ? dashed : solid).push('M' + line.points.join('L'));
+    }
+    return { solid: solid.join(''), dashed: dashed.join('') };
+  }, [chart, trace]);
+  const lineageOverlay = (traced.solid || traced.dashed) && (
+    <g className="lineage-lines" aria-hidden="true" strokeWidth={Math.min(4, Math.max(1.4, vp.scale * 4))}>
+      {traced.solid && <path d={traced.solid} />}
+      {traced.dashed && <path d={traced.dashed} strokeDasharray="6 5" />}
     </g>
   );
   // Рисуем только то, что попадает в видимую область
@@ -400,15 +407,17 @@ export function CardsContent({
   const simple = !print && vp.scale < 0.24;
   const compact = !print && vp.scale < 0.55;
   if (!print && vp.scale < 0.35 && cards.length > 250) {
-    const path = cards.map((c) => 'M' + c.x + ' ' + c.y + 'h' + CARD_W + 'v' + CARD_H + 'h-' + CARD_W + 'Z').join('');
+    const rect = (c: CardBox) => 'M' + c.x + ' ' + c.y + 'h' + CARD_W + 'v' + CARD_H + 'h-' + CARD_W + 'Z';
+    const marked = trace.selectedId ? cards.filter((c) => c.personId === trace.selectedId || trace.role(c.personId)) : [];
     return (
       <g className="overview" data-cards={cards.length}>
         {paths}
         <path d={lines.map((l) => 'M' + l.points.map((p) => p.join(',')).join('L')).join('')} className="link" fill="none" />
-        {ancestryOverlay}
+        {lineageOverlay}
         <path
-          d={path}
+          d={cards.map(rect).join('')}
           fill="var(--accent)"
+          opacity={marked.length ? 0.3 : 1}
           onClick={(e) => {
             const matrix = e.currentTarget.getScreenCTM();
             if (!matrix) return;
@@ -417,6 +426,7 @@ export function CardsContent({
             if (item) setFocus(item.personId);
           }}
         />
+        {marked.length > 0 && <path d={marked.map(rect).join('')} fill="var(--accent)" pointerEvents="none" />}
       </g>
     );
   }
@@ -436,7 +446,7 @@ export function CardsContent({
           <polyline key={l.key} points={l.points.map((p) => p.join(',')).join(' ')} className={l.dashed ? 'link dashed' : 'link'} />
         ))}
       </g>
-      {ancestryOverlay}
+      {lineageOverlay}
       {cards.map((c) => {
         const person = tree.people[c.personId];
         if (!person) return null;
@@ -448,7 +458,7 @@ export function CardsContent({
             box={c}
             person={person}
             selected={c.personId === selectedId}
-            ancestor={trace.people.has(c.personId)}
+            lineageRole={trace.role(c.personId)}
             focus={c.personId === focusId && !c.duplicate}
             onCardClick={onCardClick}
             compact={compact}
@@ -492,7 +502,7 @@ const Card = memo(function Card({
   selected,
   focus,
   onCardClick,
-  ancestor,
+  lineageRole,
   compact,
   simple,
   photoUrl,
@@ -506,7 +516,7 @@ const Card = memo(function Card({
   selected: boolean;
   focus: boolean;
   onCardClick: (id: string, clicks: number) => void;
-  ancestor: boolean;
+  lineageRole?: LineageRole;
   compact: boolean;
   simple: boolean;
   photoUrl?: string;
@@ -529,7 +539,7 @@ const Card = memo(function Card({
     'card',
     `card-${person.sex}`,
     simple && 'distant',
-    ancestor && 'ancestor',
+    lineageRole,
     selected && 'selected',
     focus && 'focus',
     box.duplicate && 'duplicate',
@@ -659,7 +669,8 @@ export function FanContent({
   };
   const { t } = useTranslation();
   const root = tree.people[fan.rootId];
-  const trace = useMemo(() => ancestry(tree, selectedId), [tree, selectedId]);
+  const highlight = useUi((s) => s.highlight);
+  const trace = useMemo(() => lineage(tree, highlight ? undefined : selectedId), [tree, selectedId, highlight]);
   return (
     <>
       {fan.segments.map((s) => {
@@ -674,7 +685,7 @@ export function FanContent({
         const deg = ((((mid * 180) / Math.PI) % 360) + 360) % 360;
         const rotate = radial ? (deg > 90 && deg < 270 ? deg + 180 : deg) : deg > 0 && deg < 180 ? deg - 90 : deg + 90;
         const maxChars = Math.max(3, Math.floor((radial ? s.outer - s.inner - 8 : arcLen - 10) / 7));
-        const cls = ['fan-seg', `card-${person.sex}`, person.id === selectedId && 'selected', trace.people.has(person.id) && 'ancestor', s.duplicate && 'duplicate']
+        const cls = ['fan-seg', `card-${person.sex}`, person.id === selectedId && 'selected', trace.role(person.id), s.duplicate && 'duplicate']
           .filter(Boolean)
           .join(' ');
         return (
@@ -702,7 +713,7 @@ export function FanContent({
       })}
       {root && (
         <g
-          className={['fan-root', `card-${root.sex}`, root.id === selectedId && 'selected', trace.people.has(root.id) && 'ancestor'].filter(Boolean).join(' ')}
+          className={['fan-root', `card-${root.sex}`, root.id === selectedId && 'selected', trace.role(root.id)].filter(Boolean).join(' ')}
           onClick={() => select(root.id)}
           {...contextMenuHandlers(root.id)}
         >

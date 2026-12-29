@@ -50,14 +50,16 @@ export function layoutButterfly(tree: TreeData, focusId: PersonId, up: number, d
     // Зеркало x → K − x: корень (после сдвига к 0) встаёт в CARD_W + COUPLE_GAP
     const K = 2 * CARD_W + COUPLE_GAP;
     rw.cards.forEach((c) => push({ ...c, x: c.x - rRoot.x }, 0, -rRoot.y, true, K));
-    rw.lines.forEach((l) => pushLine({ ...l, points: l.points.map(([x, y]) => [x - rRoot.x, y] as [number, number]) }, 0, -rRoot.y, true, K));
+    rw.lines.forEach((l) => pushLine(l, 0, -rRoot.y, true, K + rRoot.x));
     lines.push({
       key: `b${seq++}`,
       points: [
         [CARD_W, CARD_H / 2],
+        [CARD_W + COUPLE_GAP / 2, CARD_H / 2],
         [CARD_W + COUPLE_GAP, CARD_H / 2],
       ],
       familyId: family?.id,
+      pair: [left, right],
       dashed: family?.status === 'divorced' || undefined,
     });
   }

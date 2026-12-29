@@ -38,6 +38,7 @@ export const GROVE_HUES = 8;
 export interface GroveLink {
   familyId: string;
   childId?: PersonId;
+  parentId?: PersonId;
   key: string;
   d: string;
   width: number;
@@ -474,17 +475,23 @@ export function layoutArtGrove(tree: TreeData, focusId: PersonId): ArtTreeLayout
     for (const f of families) {
       const ps = f.partners.filter((p) => placed.has(p) && unitOf.get(p)!.group === g);
       if (ps.length !== 2) continue;
-      const [a, b] = ps.map((p) => placed.get(p)!).sort((p, q) => p.x - q.x);
-      if (!a || !b || Math.abs(a.x - b.x) > PAIR + 1) continue;
-      links.push({
-        key: `couple-${f.id}`,
-        d: `M ${f1(a.x + GROVE_R)} ${f1(a.y)} L ${f1(b.x - GROVE_R)} ${f1(b.y)}`,
-        width: 3,
-        hue: a.unit.hue,
-        kind: 'couple',
-        familyId: f.id,
-        dashed: f.status === 'divorced' || undefined,
-      });
+      ps.sort((a, b) => placed.get(a)!.x - placed.get(b)!.x);
+      const [a, b] = ps.map((p) => placed.get(p)!);
+      if (Math.abs(a.x - b.x) > PAIR + 1) continue;
+      const joint = f1((a.x + b.x) / 2);
+      for (const [i, parentId] of ps.entries()) {
+        const x = i === 0 ? a.x + GROVE_R : b.x - GROVE_R;
+        links.push({
+          key: 'couple-' + i + '-' + f.id,
+          d: 'M ' + f1(x) + ' ' + f1(a.y) + ' H ' + joint,
+          width: 3,
+          hue: a.unit.hue,
+          kind: 'couple',
+          familyId: f.id,
+          parentId,
+          dashed: f.status === 'divorced' || undefined,
+        });
+      }
     }
   }
 

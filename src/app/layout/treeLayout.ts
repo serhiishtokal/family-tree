@@ -100,7 +100,7 @@ class Builder {
     return box;
   }
 
-  line(points: LinkLine['points'], dashed?: boolean, link?: Pick<LinkLine, 'familyId' | 'childId' | 'lead'>): void {
+  line(points: LinkLine['points'], dashed?: boolean, link?: Pick<LinkLine, 'familyId' | 'childId' | 'lead' | 'pair'>): void {
     this.addLine({ points, dashed: dashed || undefined, ...link });
   }
 
@@ -216,17 +216,19 @@ function placeDesc(b: Builder, n: DNode, left: number, depth: number, role: Card
     const x = personX + side * (i + 1) * SPOUSE_STEP_();
     b.card({ personId: u.spouseId!, x, y, role: 'spouse' });
     const spouseCx = x + D.w / 2;
+    const junction = side === 1 ? x - D.coupleGap / 2 : x + D.w + D.coupleGap / 2;
     // Линия пары (проходит «под» карточками, видна в промежутках)
     b.line(
       [
         [personCx, midY],
+        [junction, midY],
         [spouseCx, midY],
       ],
       u.family.status === 'divorced',
-      { familyId: u.family.id },
+      u.children.length ? { familyId: u.family.id, pair: [n.id, u.spouseId!] } : undefined,
     );
     // Точка в промежутке рядом с этим супругом
-    dropX.set(u, side === 1 ? x - D.coupleGap / 2 : x + D.w + D.coupleGap / 2);
+    dropX.set(u, junction);
   };
   n.right.forEach((u, i) => placeSpouse(u, i, 1));
   n.left.forEach((u, i) => placeSpouse(u, i, -1));
@@ -348,8 +350,12 @@ function placeAnc(b: Builder, n: ANode, left: number, gen: number, skipSelf = fa
     const parentMidY = y - ROW_() + D.h / 2;
     const familyId = n.family!.id;
     if (centers.length === 2) {
-      b.line([[centers[0]!, parentMidY], [centers[1]!, parentMidY]], n.family?.status === 'divorced', { familyId });
       cx = (centers[0]! + centers[1]!) / 2;
+      b.line(
+        [[centers[0]!, parentMidY], [cx, parentMidY], [centers[1]!, parentMidY]],
+        n.family?.status === 'divorced',
+        { familyId, pair: [n.parents[0].id, n.parents[1].id] },
+      );
     } else cx = centers[0]!;
     const startY = centers.length === 2 ? parentMidY : y - D.vGap;
     const dashed = n.relation !== 'birth';
@@ -510,7 +516,7 @@ function alignedWhole(tree: TreeData, focusId: PersonId): ChartLayout | undefine
   };
   const rows = new Map<number, Bus[]>();
   for (const { id, parents, kids } of families) {
-    const ps = parents.map((p) => pos.get(p)!).sort((a, b) => a.x - b.x);
+    const ps = parents.map((id) => ({ id, ...pos.get(id)! })).sort((a, b) => a.x - b.x);
     if (!ps.length) {
       // Siblings with neither parent on file still share a connector.
       if (kids.length > 1) {
@@ -542,16 +548,18 @@ function alignedWhole(tree: TreeData, focusId: PersonId): ChartLayout | undefine
         adjacent
           ? [
               [a.x + D.w / 2, a.y],
+              [x, from],
               [z.x - D.w / 2, a.y],
             ]
           : [
               [a.x, bottom],
               [a.x, from],
+              [x, from],
               [z.x, from],
               [z.x, bottom],
             ],
         tree.families[id].status === 'divorced',
-        { familyId: id },
+        { familyId: id, pair: [a.id, z.id] },
       );
     }
     if (!kids.length) continue;

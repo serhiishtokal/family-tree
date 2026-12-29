@@ -21,8 +21,8 @@ export function layout(tree: TreeData, root: string, whole = false): ChartLayout
   const lanes = new Map<number, { start: number; end: number }[][]>();
   for (const f of fs) {
     const ps = f.parents
-      .map((i) => pos.get(i)!)
-      .filter(Boolean)
+      .filter((id) => pos.has(id))
+      .map((id) => ({ id, ...pos.get(id)! }))
       .sort((a, b) => a.x - b.x);
     const kids = f.kids
       .map((i) => pos.get(i)!)
@@ -52,9 +52,14 @@ export function layout(tree: TreeData, root: string, whole = false): ChartLayout
     if (kids.length) {
       if (ps.length === 2) {
         const left = ps[0].x, right = ps[1].x;
-        connectors.push({ key: f.id + '-pair', familyId: f.id, points: base === y
-          ? [[left + CW / 2, y], [right - CW / 2, y]]
-          : [[left, y + CH / 2], [left, base], [right, base], [right, y + CH / 2]] });
+        connectors.push({
+          key: f.id + '-pair',
+          familyId: f.id,
+          pair: [ps[0].id, ps[1].id],
+          points: base === y
+            ? [[left + CW / 2, y], [x, base], [right - CW / 2, y]]
+            : [[left, y + CH / 2], [left, base], [x, base], [right, base], [right, y + CH / 2]],
+        });
       }
       let lane = 0;
       const start = Math.min(x, kids[0].x),
@@ -83,9 +88,10 @@ export function layout(tree: TreeData, root: string, whole = false): ChartLayout
       path('M' + x + ' ' + base + ' V' + middle + ' M' + start + ' ' + middle + ' H' + end);
       for (const k of kids) path('M' + k.x + ' ' + middle + ' V' + (k.y - CH / 2));
       connectors.push({ key: f.id + '-stem', familyId: f.id, points: [[x, base], [x, middle]] });
-      for (const id of f.kids) {
+      for (const { id, relation } of tree.families[f.id].children) {
         const child = pos.get(id);
         if (child) connectors.push({ key: 'child-' + connectors.length, familyId: f.id, childId: id,
+          dashed: relation !== 'birth',
           lead: [[x, middle]], points: [[child.x, middle], [child.x, child.y - CH / 2]] });
       }
       if (kids.length > 1) dot(x, middle, 2.7, 'joint');

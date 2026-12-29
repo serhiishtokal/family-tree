@@ -1,4 +1,4 @@
-import { ancestry, type Ancestry } from '../../layout/ancestry';
+import { lineage, type Lineage, type LineageRole } from '../../layout/lineage';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -117,7 +117,7 @@ export function ArtTreeContent({
   const media = useApp((s) => s.session?.media ?? NO_MEDIA);
   const highlight = useUi((s) => s.highlight);
   const pathIds = useMemo(() => (highlight && !print ? new Set(highlight.ids) : null), [highlight, print]);
-  const trace = useMemo(() => ancestry(tree, print || highlight ? undefined : selectedId), [tree, selectedId, print, highlight]);
+  const trace = useMemo(() => lineage(tree, print || highlight ? undefined : selectedId), [tree, selectedId, print, highlight]);
   const byKey = useMemo(() => new Map(layout.nodes.map((n) => [n.key, n])), [layout]);
   const simple = !print && vp.scale < 0.3;
   const visible = (n: ArtNode, pad = 80) => n.x + pad >= vp.minX && n.x - pad <= vp.maxX && n.y + pad >= vp.minY && n.y - pad <= vp.maxY;
@@ -184,15 +184,24 @@ export function ArtTreeContent({
         photo={photoUrl(p)}
         tint={tints?.get(p.id)}
         selected={p.id === selectedId}
-        ancestor={trace.people.has(p.id)}
+        lineageRole={trace.role(p.id)}
         focus={!print && p.id === focusId && p.id !== layout.rootId}
         path={pathIds ? (pathIds.has(p.id) ? 'in' : 'out') : undefined}
         label={labels.get(n.key)}
         moreAbove={!n.under && (layout.mode === 'ancestors' || layout.mode === 'full')}
-        spouses={simple || !show.spouse ? [] : n.spouses.map((id) => ({ person: tree.people[id]!, photo: photoUrl(tree.people[id]) }))}
+        spouses={simple || !show.spouse ? [] : n.spouses.map((id) => ({
+          person: tree.people[id]!,
+          photo: photoUrl(tree.people[id]),
+          mark: id === trace.selectedId ? 'selected' : trace.role(id),
+        }))}
       />
     );
   };
+
+  // Descendant trees draw a single branch for both parents, with the
+  // second parent shown as a smaller circle on the main node.
+  const childBranch = (parent: ArtNode, child: ArtNode) =>
+    trace.connects(parent.personId, child.personId) || parent.spouses.some((id) => trace.connects(id, child.personId));
 
   if (layout.grove) {
     return (
@@ -257,7 +266,8 @@ export function ArtTreeContent({
         {layout.nodes.map((n) => {
           const parent = n.parentKey ? byKey.get(n.parentKey) : undefined;
           if (!parent || (!visible(n, 400) && !visible(parent, 400))) return null;
-          return <path key={n.key} d={branchPath(parent, n)} className={trace.connects(parent.personId, n.personId) ? 'art-branch ancestor' : 'art-branch'} strokeWidth={branchWidth(n.weight)} />;
+          const marked = layout.mode === 'descendants' ? childBranch(parent, n) : trace.connects(n.personId, parent.personId);
+          return <path key={n.key} d={branchPath(parent, n)} className={marked ? 'art-branch in-lineage' : 'art-branch'} strokeWidth={branchWidth(n.weight)} />;
         })}
       </g>
       {layout.under.length > 0 && (
@@ -265,7 +275,7 @@ export function ArtTreeContent({
           {layout.under.map((n) => {
             const parent = n.parentKey === ROOTS_ANCHOR ? anchor : n.parentKey ? underByKey.get(n.parentKey) : undefined;
             if (!parent || (!visible(n, 400) && !visible(parent, 400))) return null;
-            return <path key={n.key} d={branchPath(parent, n)} className={trace.connects(parent.personId || layout.rootId, n.personId) ? 'art-root-branch ancestor' : 'art-root-branch'} strokeWidth={branchWidth(n.weight) * 0.8} />;
+            return <path key={n.key} d={branchPath(parent, n)} className={childBranch(parent === anchor ? root : parent, n) ? 'art-root-branch in-lineage' : 'art-root-branch'} strokeWidth={branchWidth(n.weight) * 0.8} />;
           })}
         </g>
       )}
@@ -316,9 +326,9 @@ function ClipDefs() {
 }
 
 /** «Весь род»: облака крон гнёзд, пеньки родоначальников, ветви по цвету рода */
-function Grove({ grove, vp, dimmed, trace }: { grove: GroveData; vp: Viewport; dimmed: boolean; trace: Ancestry }) {
+function Grove({ grove, vp, dimmed, trace }: { grove: GroveData; vp: Viewport; dimmed: boolean; trace: Lineage }) {
   const near = (x: number, y: number, pad: number) => x + pad >= vp.minX && x - pad <= vp.maxX && y + pad >= vp.minY && y - pad <= vp.maxY;
-  const marked = (link: GroveData['links'][number]) => trace.selectedId ? trace.includes(link.familyId, link.childId) : link.onPath;
+  const marked = (link: GroveData['links'][number]) => trace.selectedId ? trace.includes(link.familyId, link.childId, link.parentId) : link.onPath;
   const links = [...grove.links].sort((a, b) => Number(!!marked(a)) - Number(!!marked(b)));
   return (
     <>
@@ -542,7 +552,7 @@ const ArtPerson = memo(function ArtPerson({
   photo,
   tint,
   selected,
-  ancestor,
+  lineageRole,
   focus,
   path,
   spouses,
@@ -554,10 +564,10 @@ const ArtPerson = memo(function ArtPerson({
   photo?: string;
   tint?: string;
   selected: boolean;
-  ancestor: boolean;
+  lineageRole?: LineageRole;
   focus: boolean;
   path?: 'in' | 'out';
-  spouses: { person: Person; photo?: string }[];
+  spouses: { person: Person; photo?: string; mark?: LineageRole | 'selected' }[];
   /** Подпись под кружком (нет — не показываем: мелкий масштаб или налезла бы на соседнюю) */
   label?: LabelSpec;
   /** «Есть ещё» — предки (стрелка вверх) или потомки (вниз) */
@@ -584,7 +594,7 @@ const ArtPerson = memo(function ArtPerson({
     'art-person',
     `card-${person.sex}`,
     selected && 'selected',
-    ancestor && 'ancestor',
+    lineageRole,
     focus && 'focus',
     n.gen === 0 && 'root',
     n.duplicate && 'duplicate',
@@ -605,7 +615,7 @@ const ArtPerson = memo(function ArtPerson({
         return (
           <g
             key={s.person.id}
-            className={`art-spouse card-${s.person.sex}`}
+            className={['art-spouse', `card-${s.person.sex}`, s.mark].filter(Boolean).join(' ')}
             transform={`translate(${sx.toFixed(1)} ${sy.toFixed(1)})`}
             onClick={(e) => (e.stopPropagation(), select(s.person.id))}
             onDoubleClick={(e) => (e.stopPropagation(), setFocus(s.person.id))}

@@ -39,6 +39,8 @@ export interface LinkLine {
   /** Family and child served by this connector, when applicable. */
   familyId?: string;
   childId?: PersonId;
+  /** Parents at the endpoints. The middle point is the junction to their children. */
+  pair?: [PersonId, PersonId];
   /** Shared segments to follow before reaching this child's own line. */
   lead?: Point[];
   /** Пунктир: развод, приёмный ребёнок, единокровные братья/сёстры */
