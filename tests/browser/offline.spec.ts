@@ -1427,35 +1427,81 @@ test('whole tree draws the highlighted lines to the last generation in both dire
   await expect(p.locator('.lineage-lines, .card.ancestor, .card.descendant')).toHaveCount(0);
 });
 
-test('selecting a distant branch pulls its parents closer and clearing restores the overview', async ({ page: p }) => {
+test('selection, dismissal and history leave the whole tree geometry unchanged', async ({ page: p }) => {
   await p.locator('.welcome .btn-ghost').click();
-  const positions = () => p.locator('.card').evaluateAll((cards) =>
-    cards.map((card) => card.getAttribute('transform')),
-  );
-  const before = await positions();
-  const selected = p.locator('.card[aria-label^="Daryna "]');
-  const childPosition = await selected.getAttribute('transform');
-  await selected.click();
-  await expect(selected).toHaveClass(/selected/);
-  await expect(selected).toHaveAttribute('transform', childPosition!);
+  const geometry = () => p.locator('.canvas-svg').evaluate((svg) => ({
+    cards: Array.from(svg.querySelectorAll('.card'), (el) => [el.getAttribute('aria-label'), el.getAttribute('transform')]),
+    lines: Array.from(svg.querySelectorAll('.links polyline'), (el) => el.getAttribute('points')),
+  }));
+  const camera = () => p.locator('.canvas-svg > g').first().getAttribute('transform');
+  const select = (name: string) => p.locator('.card[aria-label^="' + name + ' "]').first().click();
+  const before = await geometry();
+  expect(before.cards.length).toBe(32);
+  expect(before.lines.length).toBeGreaterThan(0);
+  await select('Daryna');
   await expect(p.locator('.card.ancestor')).toHaveCount(16);
-  const gap = await p.locator('.card').evaluateAll((cards) => {
-    const x = (name: string) => {
-      const card = cards.find((el) => el.getAttribute('aria-label')!.startsWith(name)) as SVGGElement;
-      return card.transform.baseVal.getItem(0).matrix.e;
-    };
-    const width = cards[0].querySelector<SVGRectElement>('.card-bg')!.width.baseVal.value;
-    return Math.abs(x('Olha Tkachenko') - (x('Serhii ') + x('Halyna ')) / 2) / width;
-  });
-  expect(gap).toBeLessThan(2);
-  const grouped = await positions();
+  await expect.poll(geometry).toEqual(before);
+  const fitted = await camera();
+  await select('Serhii');
+  await expect(p.locator('.card.descendant')).toHaveCount(7);
+  expect(await geometry()).toEqual(before);
+  expect(await camera()).toBe(fitted);
   await p.goBack();
-  await expect.poll(positions).toEqual(before);
+  await expect(p.locator('.card.ancestor')).toHaveCount(16);
+  expect(await geometry()).toEqual(before);
   await p.goForward();
-  await expect.poll(positions).toEqual(grouped);
+  await expect(p.locator('.card.descendant')).toHaveCount(7);
+  expect(await geometry()).toEqual(before);
   await p.locator('.editor-head-actions button').last().click();
-  await expect.poll(positions).toEqual(before);
+  await expect(p.locator('.lineage-lines')).toHaveCount(0);
+  expect(await geometry()).toEqual(before);
   await expect(p.locator('.toolbar-buttons > button').first()).toBeDisabled();
+});
+
+test('switching profiles at manual zoom keeps the same camera position', async ({ page: p }) => {
+  await p.locator('.welcome .btn-ghost').click();
+  const select = (name: string) => p.locator('.card[aria-label^="' + name + ' "]').first().click();
+  await select('Serhii');
+  await expect(p.locator('.editor')).toBeVisible();
+  for (let i = 0; i < 3; i++) await p.locator('.canvas').press('+');
+  const camera = p.locator('.canvas-svg > g').first();
+  const position = await camera.getAttribute('transform');
+  for (const name of ['Iryna', 'Oleksii', 'Serhii']) {
+    await select(name);
+    await expect(p.locator('#field-given')).toHaveValue(name);
+    await expect(camera).toHaveAttribute('transform', position!);
+  }
+});
+
+test('large overview also distinguishes single-click highlighting from double-click focus', async ({ page: p }) => {
+  const data = [
+    '0 HEAD',
+    ...Array.from({ length: 300 }, (_, i) => '0 @I' + (i + 1) + '@ INDI\n1 NAME Example' + (i + 1) + ' /Test/'),
+    ...Array.from({ length: 100 }, (_, i) => {
+      const first = 3 * i + 1;
+      return '0 @F' + i + '@ FAM\n1 HUSB @I' + first + '@\n1 WIFE @I' + (first + 1) + '@\n1 CHIL @I' + (first + 2) + '@';
+    }),
+    '0 TRLR',
+  ].join('\n');
+  await load(p, data);
+  const overview = p.locator('.overview[data-cards="300"]');
+  const cards = overview.locator('path[fill="var(--accent)"]').first();
+  // In the overview all card rectangles are batched into one path.
+  const point = () => cards.evaluate((el) => {
+    const path = el as SVGPathElement;
+    const [x, y] = path.getAttribute('d')!.split('M')[151].split('h')[0].split(' ').map(Number);
+    const center = new DOMPoint(x + 90, y + 36).matrixTransform(path.getScreenCTM()!);
+    return { x: center.x, y: center.y };
+  });
+  const first = await point();
+  const before = await cards.getAttribute('d');
+  await p.mouse.click(first.x, first.y);
+  await expect(p.locator('#field-given')).toHaveValue('Example151');
+  await expect(cards).toHaveAttribute('d', before!);
+  await expect(overview.locator('.lineage-lines')).toBeAttached();
+  const second = await point();
+  await p.mouse.dblclick(second.x, second.y);
+  await expect(p.locator('.card.focus')).toContainText('Example151');
 });
 
 test('a tree profile link frames the person and both ancestral branches beside the editor', async ({

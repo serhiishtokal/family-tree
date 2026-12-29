@@ -2,7 +2,7 @@ import { parentFamiliesOf, unionsOf } from '../model/queries';
 import type { FamilyId, PersonId, TreeData } from '../model/types';
 import type { ChartLayout, LinkLine } from './types';
 
-// Layout and camera framing stay local, even when the highlighted line is very long.
+// Keep the nearest two generations readable when framing a focused person.
 export function nearestAncestors(tree: TreeData, id: PersonId) {
   const people = new Set<PersonId>();
   const addParents = (child: PersonId) => {
@@ -17,10 +17,30 @@ export function nearestAncestors(tree: TreeData, id: PersonId) {
   return people;
 }
 
+// Set iteration visits each person once even for shared ancestors or cycles.
+// Record each link before deduplicating the next person to keep both paths.
+export function ancestorsIncludingSelf(
+  tree: TreeData,
+  id: PersonId,
+  connect?: (family: FamilyId, parent: PersonId, child: PersonId) => void,
+) {
+  const people = new Set<PersonId>();
+  if (tree.people[id]) people.add(id);
+  for (const child of people) {
+    for (const family of parentFamiliesOf(tree, child)) {
+      for (const parent of family.partners) {
+        if (!tree.people[parent] || parent === id || parent === child) continue;
+        connect?.(family.id, parent, child);
+        people.add(parent);
+      }
+    }
+  }
+  return people;
+}
+
 export type LineageRole = 'ancestor' | 'descendant';
 
 export function lineage(tree: TreeData, selectedId?: PersonId) {
-  const ancestors = new Set<PersonId>();
   const descendants = new Set<PersonId>();
   const branches = new Map<FamilyId, { parents: Set<PersonId>; children: Set<PersonId> }>();
 
@@ -34,21 +54,10 @@ export function lineage(tree: TreeData, selectedId?: PersonId) {
     branch.children.add(child);
   }
 
+  // Walk each direction separately so we never turn into a sibling or in-law branch.
+  const ancestors = selectedId ? ancestorsIncludingSelf(tree, selectedId, connect) : new Set<PersonId>();
   if (selectedId && tree.people[selectedId]) {
-    // Set iteration visits newly added people once. Walk each direction separately
-    // so we never turn at a parent into siblings or at a child into in-laws.
-    ancestors.add(selectedId);
-    for (const child of ancestors) {
-      for (const family of parentFamiliesOf(tree, child)) {
-        for (const parent of family.partners) {
-          if (!tree.people[parent] || parent === selectedId || parent === child) continue;
-          connect(family.id, parent, child);
-          ancestors.add(parent);
-        }
-      }
-    }
     ancestors.delete(selectedId);
-
     descendants.add(selectedId);
     for (const parent of descendants) {
       for (const family of unionsOf(tree, parent)) {

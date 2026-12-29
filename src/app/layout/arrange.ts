@@ -1,5 +1,5 @@
 import type { TreeData } from '../model/types';
-import { nearestAncestors, type Lineage } from './lineage';
+import { ancestorsIncludingSelf, nearestAncestors } from './lineage';
 
 interface Family {
   id: string;
@@ -14,7 +14,7 @@ interface Group {
   target: number;
   weight: number;
   offset: number;
-  links: { g: Group; d: number; marked?: boolean }[];
+  links: { g: Group; d: number }[];
 }
 interface Point {
   x: number;
@@ -34,7 +34,6 @@ export function arrange(
   root: string,
   spacing: Spacing,
   mode: 'whole' | 'singleTree' | 'closeFamily',
-  selection?: Lineage,
 ) {
   const { w: CW, hGap: GAP, coupleGap: PAIR, row: ROW } = spacing;
   const D = {
@@ -180,24 +179,23 @@ export function arrange(
         const k = group.get(id)!;
         if (!k || k === p) continue;
         const kx = pos.get(id)!.dx;
-        const marked = selection?.includes(f.id, id);
-        p.links.push({ g: k, d: kx - dx, marked });
-        k.links.push({ g: p, d: dx - kx, marked });
+        p.links.push({ g: k, d: kx - dx });
+        k.links.push({ g: p, d: dx - kx });
       }
     }
     if (groups.length > 1) {
       const anchor = mode === 'whole' ? group.get(component[0]) : undefined;
       if (anchor) {
-        const central = new Set([anchor]);
-        // Include both partners' parents, then the focused person's own
-        // grandparents. Large in-law branches should not divide those pairs.
-        for (const link of anchor.links) if (link.g.y < anchor.y) central.add(link.g);
-        for (const id of nearestAncestors(tree, component[0])) central.add(group.get(id)!);
+        // Only the chart focus influences placement. A small weight on the
+        // full ancestral line keeps larger side branches from pulling it apart.
+        const weights = new Map<Group, number>();
+        for (const id of ancestorsIncludingSelf(tree, component[0])) weights.set(group.get(id)!, 4);
+        const near = 80;
+        weights.set(anchor, near);
+        for (const link of anchor.links) if (link.g.y < anchor.y) weights.set(link.g, near);
+        for (const id of nearestAncestors(tree, component[0])) weights.set(group.get(id)!, near);
         seed(anchor);
-        alignRows(rows, GAP, central);
-        if (selection?.selectedId && componentOf.get(selection.selectedId) === component) {
-          alignSelection(group.get(selection.selectedId)!, rows, GAP, CW);
-        }
+        alignRows(rows, GAP, weights);
       } else alignRows(rows, GAP);
     }
     const left = Math.min(...groups.map((g) => g.x - g.w / 2)),
@@ -235,7 +233,7 @@ function separate(row: Group[], gap: number) {
   }
 }
 
-// Start at the central couple and align each parent junction with its
+// Start at the focused couple and align each parent junction with its
 // child's card. Other relatives can then spread out on either side.
 function seed(group: Group) {
   const reached = new Set([group]);
@@ -248,10 +246,10 @@ function seed(group: Group) {
   }
 }
 
-function alignRows(rows: Map<number, Group[]>, gap: number, central?: Set<Group>) {
+function alignRows(rows: Map<number, Group[]>, gap: number, weights?: Map<Group, number>) {
   const levels = [...rows.keys()].sort((a, b) => a - b);
   const reverse = levels.slice().reverse();
-  if (!central) {
+  if (!weights) {
     for (const row of rows.values()) {
       let cur = -row.reduce((s, g) => s + g.w + gap, 0) / 2 + gap / 2;
       for (const g of row) {
@@ -272,65 +270,22 @@ function alignRows(rows: Map<number, Group[]>, gap: number, central?: Set<Group>
           count = 0;
         // A soft constraint keeps the first two ancestral rows together
         // even when one side has many more cousins than the other.
-        const bias = central?.has(g) ? 80 : 0;
+        const bias = weights?.get(g) ?? 0;
         for (const { g: neighbor, d } of g.links) {
-          if ((!central || round < 8) && (neighbor.y - y) * dir >= 0) continue;
+          if ((!weights || round < 8) && (neighbor.y - y) * dir >= 0) continue;
           sum += neighbor.x + d;
           count++;
         }
-        if (!central && !count) {
+        if (!weights && !count) {
           for (const edge of g.links) sum += edge.g.x + edge.d;
           count = g.links.length;
         }
-        g.weight = central ? count + bias || 1 : 1;
+        g.weight = weights ? count + bias || 1 : 1;
         g.target = count + bias ? sum / (count + bias) : g.x;
-        if (!central && round >= 8) g.target = (g.target + g.x) / 2;
+        if (!weights && round >= 8) g.target = (g.target + g.x) / 2;
       }
-      if (round < (central ? 12 : 8)) row.sort((a, b) => a.target - b.target || a.x - b.x);
+      if (round < (weights ? 12 : 8)) row.sort((a, b) => a.target - b.target || a.x - b.x);
       separate(row, gap);
     }
-  }
-}
-
-// Work outward from the selected generation. A parent should sit above
-// their child's card and siblings should share the space below their parents.
-// Partners move as a unit. Leave compact rows and the selected row alone.
-function alignSelection(anchor: Group, rows: Map<number, Group[]>, gap: number, cardWidth: number) {
-  const levels = [...rows.keys()].sort((a, b) => Math.abs(a - anchor.y) - Math.abs(b - anchor.y));
-  for (const y of levels) {
-    if (y === anchor.y) continue;
-    const inner = y - Math.sign(y - anchor.y);
-    const row = rows.get(y)!;
-    const branch: Group[] = [];
-    const others: Group[] = [];
-    let stretched = false;
-    for (const g of row) {
-      let sum = 0, count = 0;
-      for (const { g: neighbor, d, marked } of g.links) {
-        if (!marked || neighbor.y !== inner) continue;
-        const joint = neighbor.x + d;
-        if (Math.abs(joint - g.x) > 2 * cardWidth) stretched = true;
-        sum += joint;
-        count++;
-      }
-      g.weight = 1;
-      g.target = count ? sum / count : g.x;
-      if (count) branch.push(g);
-      else others.push(g);
-    }
-    if (!stretched) continue;
-
-    // First fit related groups around the actual connector junctions.
-    // Keep that block together when making room in the surrounding row.
-    branch.sort((a, b) => a.target - b.target || a.x - b.x);
-    separate(branch, gap);
-    const center = (branch[0].x + branch.at(-1)!.x) / 2;
-    const split = others.findIndex((g) => g.x > center);
-    for (const g of branch) {
-      g.target = g.x;
-      g.weight = 24;
-    }
-    const index = split < 0 ? others.length : split;
-    separate(others.slice(0, index).concat(branch, others.slice(index)), gap);
   }
 }

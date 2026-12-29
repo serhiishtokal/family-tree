@@ -42,7 +42,7 @@ export function TreeChart() {
   const horizontal = view.horizontal && ROTATABLE.includes(view.chart);
   const highlight = useUi((s) => s.highlight);
   const trace = useMemo(() => lineage(tree, highlight ? undefined : selectedId), [tree, selectedId, highlight]);
-  const selection = view.chart === 'all' && trace.selectedId ? trace : undefined;
+  // Selection only affects the overlay. Rebuild geometry on focus or chart changes.
   const layout = useMemo(
     () =>
       focus
@@ -50,9 +50,9 @@ export function TreeChart() {
             mode: view.artMode,
             up: view.artUp,
             descRoot: view.artDescRoot?.focus === focus ? view.artDescRoot.root : undefined,
-          }, selection)
+          })
         : null,
-    [tree, view.chart, focus, view.up, view.down, horizontal, view.artMode, view.artUp, view.artDescRoot, selection],
+    [tree, view.chart, focus, view.up, view.down, horizontal, view.artMode, view.artUp, view.artDescRoot],
   );
 
   const { add, dialog } = useAddRelative();
@@ -246,7 +246,6 @@ export function computeLayout(
   down: number,
   horizontal = false,
   art: ArtOptions = { mode: 'ancestors', up: 7 },
-  selection?: Lineage,
 ): Computed {
   if (chart === 'fan' || chart === 'circle') {
     const fan = chart === 'fan' ? layoutFan(tree, focus, up) : layoutCircle(tree, focus, down);
@@ -279,7 +278,7 @@ export function computeLayout(
     chart === 'closeFamily' || chart === 'singleTree'
       ? classicLayout(tree, focus, chart === 'singleTree')
       : chart === 'all'
-        ? layoutAll(tree, focus, horizontal, selection)
+        ? layoutAll(tree, focus, horizontal)
         : chart === 'butterfly'
           ? layoutButterfly(tree, focus, up, down)
           : chart === 'ancestors'
@@ -426,7 +425,9 @@ export function CardsContent({
             if (!matrix) return;
             const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
             const item = cards.find((c) => p.x >= c.x && p.x <= c.x + CARD_W && p.y >= c.y && p.y <= c.y + CARD_H);
-            if (item) setFocus(item.personId);
+            if (!item) return;
+            if (e.detail === 2) setFocus(item.personId);
+            else onCardClick(item.personId, e.detail);
           }}
         />
         {marked.length > 0 && <path d={marked.map(rect).join('')} fill="var(--accent)" pointerEvents="none" />}

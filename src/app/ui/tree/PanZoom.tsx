@@ -171,7 +171,9 @@ export function PanZoom({
       setTf((cur) => {
         if (cur.fitted) return fitted;
         const resized = old.w !== size.w || old.h !== size.h;
-        if (!resized && !changedBranch) return cur;
+        // Switching profiles in the same canvas should never pan or zoom.
+        // Leave automatic framing when the user leaves the focused person.
+        if (!resized) return changedBranch && cur.framed ? { ...cur, framed: false } : cur;
         const shifted = { ...cur, x: cur.x + (size.w - old.w) / 2, y: cur.y + (size.h - old.h) / 2 };
         if (!branch) return shifted;
         if (cur.framed && !changedBranch) return frameBranch(branch, size, cur.k);

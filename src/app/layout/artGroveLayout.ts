@@ -1,6 +1,6 @@
 import { approxYear } from '../model/dates';
 import { countDescendants } from '../model/generations';
-import { parentsOf } from '../model/queries';
+import { ancestorsIncludingSelf } from './lineage';
 import type { PersonId, TreeData } from '../model/types';
 import { artTreeRoot, type ArtNode, type ArtTreeLayout } from './artTreeLayout';
 import type { Bounds } from './types';
@@ -496,7 +496,7 @@ export function layoutArtGrove(tree: TreeData, focusId: PersonId): ArtTreeLayout
   }
 
   // ── 12. Ветви: кривая от середины пары родителей вверх к ребёнку (через пустышки) ──
-  const ancestors = ancestorSet(tree, focusId);
+  const ancestors = ancestorsIncludingSelf(tree, focusId);
   const descCount = countDescendants(tree);
   for (const e of edges) {
     if (e.removed || !e.chain.length) continue;
@@ -564,19 +564,3 @@ export const GROVE_STUMP_H = STUMP_H;
 
 const f1 = (n: number) => n.toFixed(1);
 const sexRank = (tree: TreeData, id: PersonId) => ({ M: 0, U: 1, F: 2 })[tree.people[id]?.sex ?? 'U'];
-
-/** Сам человек и все его предки */
-function ancestorSet(tree: TreeData, id: PersonId): Set<PersonId> {
-  const out = new Set<PersonId>();
-  if (!tree.people[id]) return out;
-  const stack = [id];
-  out.add(id);
-  while (stack.length) {
-    for (const p of parentsOf(tree, stack.pop()!)) {
-      if (out.has(p.person.id)) continue;
-      out.add(p.person.id);
-      stack.push(p.person.id);
-    }
-  }
-  return out;
-}
