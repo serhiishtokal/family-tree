@@ -2,7 +2,7 @@ import { approxYear } from '../model/dates';
 import { unionsOf } from '../model/queries';
 import type { Family, PersonId, TreeData } from '../model/types';
 import { layoutAncestors, layoutDescendants } from './treeLayout';
-import { CARD_H, CARD_W, H_GAP, V_GAP, boundsOf, type CardBox, type ChartLayout, type LinkLine } from './types';
+import { CARD_H, CARD_W, H_GAP, V_GAP, boundsOf, transformLine, type CardBox, type ChartLayout, type LinkLine } from './types';
 
 // «Бабочка»: пара в центре, предки одного супруга — левое крыло,
 // предки другого — правое (зеркально), их общие дети и потомки — снизу.
@@ -33,7 +33,8 @@ export function layoutButterfly(tree: TreeData, focusId: PersonId, up: number, d
     cards.push({ ...c, key: `b${seq++}:${c.key}`, x, y: c.y + dy, ...(mirror && { dir: 'hr' as const }) });
   };
   const pushLine = (l: LinkLine, dx: number, dy: number, mirror = false, k = 0) => {
-    lines.push({ ...l, key: `b${seq++}`, points: l.points.map(([x, y]) => [mirror ? -x + k : x + dx, y + dy] as [number, number]) });
+    const moved = transformLine(l, ([x, y]) => [mirror ? -x + k : x + dx, y + dy]);
+    lines.push({ ...moved, key: 'b' + seq++ });
   };
 
   // Левое крыло: предки левого супруга, корень — в точке (0, 0)
@@ -56,6 +57,7 @@ export function layoutButterfly(tree: TreeData, focusId: PersonId, up: number, d
         [CARD_W, CARD_H / 2],
         [CARD_W + COUPLE_GAP, CARD_H / 2],
       ],
+      familyId: family?.id,
       dashed: family?.status === 'divorced' || undefined,
     });
   }
@@ -77,20 +79,25 @@ export function layoutButterfly(tree: TreeData, focusId: PersonId, up: number, d
     }
     const busY = top - V_GAP / 2;
     let cursor = leftX;
-    const centers: { x: number; dashed: boolean }[] = [];
+    const centers: { id: string; x: number; dashed: boolean }[] = [];
     blocks.forEach(({ k, l }, i) => {
       const dx = cursor - l.bounds.minX;
       const root = l.cards.find((c) => c.personId === k.id && c.role === 'main')!;
-      centers.push({ x: root.x + dx + CARD_W / 2, dashed: k.relation !== 'birth' });
+      centers.push({ id: k.id, x: root.x + dx + CARD_W / 2, dashed: k.relation !== 'birth' });
       l.cards.forEach((c) => push(c, dx, top));
       l.lines.forEach((ln) => pushLine(ln, dx, top));
       cursor += widths[i]! + H_GAP;
     });
     const startY = right ? CARD_H / 2 : CARD_H;
-    lines.push({ key: `b${seq++}`, points: [[cx, startY], [cx, busY]] });
+    lines.push({ key: `b${seq++}`, familyId: family?.id, points: [[cx, startY], [cx, busY]] });
     const xs = [cx, ...centers.map((c) => c.x)];
     lines.push({ key: `b${seq++}`, points: [[Math.min(...xs), busY], [Math.max(...xs), busY]] });
-    for (const c of centers) lines.push({ key: `b${seq++}`, points: [[c.x, busY], [c.x, top]], dashed: c.dashed || undefined });
+    for (const c of centers) {
+      lines.push({
+        key: 'b' + seq++, familyId: family?.id, childId: c.id,
+        lead: [[cx, busY]], points: [[c.x, busY], [c.x, top]], dashed: c.dashed || undefined,
+      });
+    }
   } else if ((family?.children.length ?? 0) > 0) {
     cards.find((c) => c.personId === left)!.moreBelow = true;
   }

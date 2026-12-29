@@ -1,3 +1,4 @@
+import { ancestry, type Ancestry } from '../../layout/ancestry';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -116,6 +117,7 @@ export function ArtTreeContent({
   const media = useApp((s) => s.session?.media ?? NO_MEDIA);
   const highlight = useUi((s) => s.highlight);
   const pathIds = useMemo(() => (highlight && !print ? new Set(highlight.ids) : null), [highlight, print]);
+  const trace = useMemo(() => ancestry(tree, print || highlight ? undefined : selectedId), [tree, selectedId, print, highlight]);
   const byKey = useMemo(() => new Map(layout.nodes.map((n) => [n.key, n])), [layout]);
   const simple = !print && vp.scale < 0.3;
   const visible = (n: ArtNode, pad = 80) => n.x + pad >= vp.minX && n.x - pad <= vp.maxX && n.y + pad >= vp.minY && n.y - pad <= vp.maxY;
@@ -182,6 +184,7 @@ export function ArtTreeContent({
         photo={photoUrl(p)}
         tint={tints?.get(p.id)}
         selected={p.id === selectedId}
+        ancestor={trace.people.has(p.id)}
         focus={!print && p.id === focusId && p.id !== layout.rootId}
         path={pathIds ? (pathIds.has(p.id) ? 'in' : 'out') : undefined}
         label={labels.get(n.key)}
@@ -195,7 +198,7 @@ export function ArtTreeContent({
     return (
       <g className="art-tree">
         <ClipDefs />
-        <Grove grove={layout.grove} vp={vp} dimmed={!!pathIds} />
+        <Grove grove={layout.grove} vp={vp} dimmed={!!pathIds} trace={trace} />
         {leaves && (
           <g className="art-leaves" aria-hidden="true">
             {nodes.map((n) => (
@@ -254,7 +257,7 @@ export function ArtTreeContent({
         {layout.nodes.map((n) => {
           const parent = n.parentKey ? byKey.get(n.parentKey) : undefined;
           if (!parent || (!visible(n, 400) && !visible(parent, 400))) return null;
-          return <path key={n.key} d={branchPath(parent, n)} className="art-branch" strokeWidth={branchWidth(n.weight)} />;
+          return <path key={n.key} d={branchPath(parent, n)} className={trace.connects(parent.personId, n.personId) ? 'art-branch ancestor' : 'art-branch'} strokeWidth={branchWidth(n.weight)} />;
         })}
       </g>
       {layout.under.length > 0 && (
@@ -262,7 +265,7 @@ export function ArtTreeContent({
           {layout.under.map((n) => {
             const parent = n.parentKey === ROOTS_ANCHOR ? anchor : n.parentKey ? underByKey.get(n.parentKey) : undefined;
             if (!parent || (!visible(n, 400) && !visible(parent, 400))) return null;
-            return <path key={n.key} d={branchPath(parent, n)} className="art-root-branch" strokeWidth={branchWidth(n.weight) * 0.8} />;
+            return <path key={n.key} d={branchPath(parent, n)} className={trace.connects(parent.personId || layout.rootId, n.personId) ? 'art-root-branch ancestor' : 'art-root-branch'} strokeWidth={branchWidth(n.weight) * 0.8} />;
           })}
         </g>
       )}
@@ -313,9 +316,10 @@ function ClipDefs() {
 }
 
 /** «Весь род»: облака крон гнёзд, пеньки родоначальников, ветви по цвету рода */
-function Grove({ grove, vp, dimmed }: { grove: GroveData; vp: Viewport; dimmed: boolean }) {
+function Grove({ grove, vp, dimmed, trace }: { grove: GroveData; vp: Viewport; dimmed: boolean; trace: Ancestry }) {
   const near = (x: number, y: number, pad: number) => x + pad >= vp.minX && x - pad <= vp.maxX && y + pad >= vp.minY && y - pad <= vp.maxY;
-  const links = [...grove.links].sort((a, b) => Number(!!a.onPath) - Number(!!b.onPath));
+  const marked = (link: GroveData['links'][number]) => trace.selectedId ? trace.includes(link.familyId, link.childId) : link.onPath;
+  const links = [...grove.links].sort((a, b) => Number(!!marked(a)) - Number(!!marked(b)));
   return (
     <>
       <g className="art-crown" aria-hidden="true">
@@ -340,8 +344,8 @@ function Grove({ grove, vp, dimmed }: { grove: GroveData; vp: Viewport; dimmed: 
           <path
             key={l.key}
             d={l.d}
-            className={['grove-link', `hue-${l.hue % GROVE_HUES}`, l.kind, l.onPath && 'on-path', l.dashed && 'dashed'].filter(Boolean).join(' ')}
-            strokeWidth={l.onPath ? Math.max(5, l.width * 0.6 + 2) : l.width}
+            className={['grove-link', `hue-${l.hue % GROVE_HUES}`, l.kind, marked(l) && 'on-path', l.dashed && 'dashed'].filter(Boolean).join(' ')}
+            strokeWidth={marked(l) ? Math.max(5, l.width * 0.6 + 2) : l.width}
           />
         ))}
       </g>
@@ -538,6 +542,7 @@ const ArtPerson = memo(function ArtPerson({
   photo,
   tint,
   selected,
+  ancestor,
   focus,
   path,
   spouses,
@@ -549,6 +554,7 @@ const ArtPerson = memo(function ArtPerson({
   photo?: string;
   tint?: string;
   selected: boolean;
+  ancestor: boolean;
   focus: boolean;
   path?: 'in' | 'out';
   spouses: { person: Person; photo?: string }[];
@@ -578,6 +584,7 @@ const ArtPerson = memo(function ArtPerson({
     'art-person',
     `card-${person.sex}`,
     selected && 'selected',
+    ancestor && 'ancestor',
     focus && 'focus',
     n.gen === 0 && 'root',
     n.duplicate && 'duplicate',

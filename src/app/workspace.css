@@ -761,3 +761,33 @@ button.brand:hover .brand-name {
   vector-effect: non-scaling-stroke;
   stroke-width: 0.8;
 }
+
+/* Selection follows the two nearest generations, behind card hit targets. */
+.ancestry-lines {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.ancestry-lines polyline {
+  vector-effect: non-scaling-stroke;
+}
+.canvas-svg .card.ancestor .card-bg,
+.canvas-svg .fan-seg.ancestor .fan-bg,
+.canvas-svg .fan-root.ancestor .fan-bg {
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.canvas-svg .card.distant.ancestor .card-bg {
+  fill: color-mix(in srgb, var(--accent) 45%, var(--surface));
+  stroke-width: 1;
+}
+.canvas-svg .art-branches .ancestor {
+  stroke: var(--accent);
+}
+.canvas-svg .art-person.ancestor > .art-main .art-disc {
+  stroke: var(--accent) !important;
+  stroke-width: 4;
+}

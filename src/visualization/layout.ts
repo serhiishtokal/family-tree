@@ -1,5 +1,5 @@
 import type { TreeData } from '../app/model/types';
-import { CARD_W, CARD_H, type ChartLayout } from '../app/layout/types';
+import { CARD_W, CARD_H, type ChartLayout, type LinkLine } from '../app/layout/types';
 interface Family {
   id: string;
   parents: string[];
@@ -216,6 +216,7 @@ export function layout(tree: TreeData, root: string, whole = false): ChartLayout
     edge = Math.max(...groups.map((g) => g.x + g.w / 2)) + shift;
   }
   // Batch edges by paint style. Each connector starts with its own move command.
+  const connectors: LinkLine[] = [];
   const strokes: Record<string, string[]> = { line: [], pair: [], joint: [], knot: [] };
   const path = (d: string, cl = 'line') => strokes[cl].push(d);
   const dot = (x: number, y: number, r: number, cl: string) => {
@@ -254,6 +255,12 @@ export function layout(tree: TreeData, root: string, whole = false): ChartLayout
       } else path('M' + (ps[0].x + CW / 2) + ' ' + y + ' H' + (ps.at(-1)!.x - CW / 2), 'pair');
     }
     if (kids.length) {
+      if (ps.length === 2) {
+        const left = ps[0].x, right = ps[1].x;
+        connectors.push({ key: f.id + '-pair', familyId: f.id, points: base === y
+          ? [[left + CW / 2, y], [right - CW / 2, y]]
+          : [[left, y + CH / 2], [left, base], [right, base], [right, y + CH / 2]] });
+      }
       let lane = 0;
       const start = Math.min(x, kids[0].x),
         end = Math.max(x, kids.at(-1)!.x);
@@ -280,6 +287,12 @@ export function layout(tree: TreeData, root: string, whole = false): ChartLayout
       const middle = y + ROW / 2 + ((lane % 7) - (whole ? 2 : 0)) * 9;
       path('M' + x + ' ' + base + ' V' + middle + ' M' + start + ' ' + middle + ' H' + end);
       for (const k of kids) path('M' + k.x + ' ' + middle + ' V' + (k.y - CH / 2));
+      connectors.push({ key: f.id + '-stem', familyId: f.id, points: [[x, base], [x, middle]] });
+      for (const id of f.kids) {
+        const child = pos.get(id);
+        if (child) connectors.push({ key: 'child-' + connectors.length, familyId: f.id, childId: id,
+          lead: [[x, middle]], points: [[child.x, middle], [child.x, child.y - CH / 2]] });
+      }
       if (kids.length > 1) dot(x, middle, 2.7, 'joint');
     }
     if (ps.length > 1) dot(x, base, 5, 'knot');
@@ -306,6 +319,7 @@ export function layout(tree: TreeData, root: string, whole = false): ChartLayout
     })),
     lines: [],
     paths,
+    connectors,
     bounds: { minX: bounds.l, minY: bounds.t, maxX: bounds.r, maxY: bounds.b },
   };
 }

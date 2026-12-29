@@ -36,6 +36,8 @@ const STUMP_H = 70;
 export const GROVE_HUES = 8;
 
 export interface GroveLink {
+  familyId: string;
+  childId?: PersonId;
   key: string;
   d: string;
   width: number;
@@ -82,6 +84,7 @@ interface Unit {
 }
 
 interface Edge {
+  familyId: string;
   from: number;
   to: number;
   child: PersonId;
@@ -163,7 +166,7 @@ export function layoutArtGrove(tree: TreeData, focusId: PersonId): ArtTreeLayout
       if (!tree.people[c.id]) continue;
       const to = unitOf.get(c.id)!;
       if (to === from) continue; // ошибка в данных: ребёнок — супруг своего родителя
-      edges.push({ from: from.id, to: to.id, child: c.id, parents: ps, dashed: c.relation !== 'birth', chain: [] });
+      edges.push({ familyId: f.id, from: from.id, to: to.id, child: c.id, parents: ps, dashed: c.relation !== 'birth', chain: [] });
     }
   }
   const outE = units.map(() => [] as Edge[]);
@@ -479,6 +482,7 @@ export function layoutArtGrove(tree: TreeData, focusId: PersonId): ArtTreeLayout
         width: 3,
         hue: a.unit.hue,
         kind: 'couple',
+        familyId: f.id,
         dashed: f.status === 'divorced' || undefined,
       });
     }
@@ -510,6 +514,8 @@ export function layoutArtGrove(tree: TreeData, focusId: PersonId): ArtTreeLayout
       width: Math.min(14, 3 + 2 * Math.sqrt(descCount.get(e.child) ?? 0)),
       hue: units[e.from]!.hue,
       kind: 'child',
+      familyId: e.familyId,
+      childId: e.child,
       dashed: e.dashed || undefined,
       onPath: (ancestors.has(e.child) && e.parents.some((p) => ancestors.has(p))) || undefined,
     });

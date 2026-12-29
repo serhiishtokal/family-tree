@@ -8,6 +8,7 @@ import {
   H_GAP,
   V_GAP,
   boundsOf,
+  transformLine,
   type CardBox,
   type ChartLayout,
   type LinkLine,
@@ -63,7 +64,7 @@ function withDims(horizontal: boolean, build: () => ChartLayout): ChartLayout {
 /** Поворот раскладки: x ↔ y. Карточки получают пометку направления (для стрелок «есть ещё») */
 export function transpose(l: ChartLayout): ChartLayout {
   const cards = l.cards.map((c) => ({ ...c, x: c.y, y: c.x, dir: 'h' as const }));
-  const lines = l.lines.map((ln) => ({ ...ln, points: ln.points.map(([x, y]) => [y, x] as [number, number]) }));
+  const lines = l.lines.map((ln) => transformLine(ln, ([x, y]) => [y, x]));
   return { cards, lines, bounds: boundsOf(cards) };
 }
 
@@ -97,8 +98,12 @@ class Builder {
     return box;
   }
 
-  line(points: [number, number][], dashed?: boolean): void {
-    this.lines.push({ key: `l${this.seq++}`, points, dashed: dashed || undefined });
+  line(points: LinkLine['points'], dashed?: boolean, link?: Pick<LinkLine, 'familyId' | 'childId' | 'lead'>): void {
+    this.addLine({ points, dashed: dashed || undefined, ...link });
+  }
+
+  addLine(line: Omit<LinkLine, 'key'>) {
+    this.lines.push({ ...line, key: 'l' + this.seq++ });
   }
 
   result(): ChartLayout {
@@ -216,6 +221,7 @@ function placeDesc(b: Builder, n: DNode, left: number, depth: number, role: Card
         [spouseCx, midY],
       ],
       u.family.status === 'divorced',
+      { familyId: u.family.id },
     );
     // Точка в промежутке рядом с этим супругом
     dropX.set(u, side === 1 ? x - D.coupleGap / 2 : x + D.w + D.coupleGap / 2);
@@ -229,9 +235,9 @@ function placeDesc(b: Builder, n: DNode, left: number, depth: number, role: Card
   const total = blocks.reduce((s, u) => s + u.width, 0) + D.hGap * Math.max(0, blocks.length - 1);
   let cursor = left + (n.width - total) / 2;
   blocks.forEach((u, ui) => {
-    const centers: { cx: number; dashed: boolean }[] = [];
+    const centers: { id: string; cx: number; dashed: boolean }[] = [];
     for (const c of u.children) {
-      centers.push({ cx: placeDesc(b, c.node, cursor, depth + 1), dashed: c.relation !== 'birth' });
+      centers.push({ id: c.node.id, cx: placeDesc(b, c.node, cursor, depth + 1), dashed: c.relation !== 'birth' });
       cursor += c.node.width + D.hGap;
     }
     // Промежуток между блоками союзов уже добавлен после последнего ребёнка
@@ -243,7 +249,7 @@ function placeDesc(b: Builder, n: DNode, left: number, depth: number, role: Card
     b.line([
       [dx, startY],
       [dx, busY],
-    ]);
+    ], false, { familyId: u.family.id });
     b.line([
       [Math.min(...xs), busY],
       [Math.max(...xs), busY],
@@ -255,6 +261,7 @@ function placeDesc(b: Builder, n: DNode, left: number, depth: number, role: Card
           [c.cx, (depth + 1) * ROW_()],
         ],
         c.dashed,
+        { familyId: u.family.id, childId: c.id, lead: [[dx, busY]] },
       );
     }
   });
@@ -337,32 +344,17 @@ function placeAnc(b: Builder, n: ANode, left: number, gen: number, skipSelf = fa
       return c;
     });
     const parentMidY = y - ROW_() + D.h / 2;
+    const familyId = n.family!.id;
     if (centers.length === 2) {
-      b.line(
-        [
-          [centers[0]!, parentMidY],
-          [centers[1]!, parentMidY],
-        ],
-        n.family?.status === 'divorced',
-      );
+      b.line([[centers[0]!, parentMidY], [centers[1]!, parentMidY]], n.family?.status === 'divorced', { familyId });
       cx = (centers[0]! + centers[1]!) / 2;
-      b.line(
-        [
-          [cx, parentMidY],
-          [cx, y],
-        ],
-        n.relation !== 'birth',
-      );
-    } else {
-      cx = centers[0]!;
-      b.line(
-        [
-          [cx, y - D.vGap],
-          [cx, y],
-        ],
-        n.relation !== 'birth',
-      );
-    }
+    } else cx = centers[0]!;
+    const startY = centers.length === 2 ? parentMidY : y - D.vGap;
+    const dashed = n.relation !== 'birth';
+    // In the family view the upper portion belongs to all siblings.
+    const splitY = skipSelf ? y - D.vGap / 2 : startY;
+    if (skipSelf) b.line([[cx, startY], [cx, splitY]], dashed, { familyId });
+    b.line([[cx, splitY], [cx, y]], dashed, { familyId, childId: n.id });
   }
   const x = Math.min(Math.max(cx - D.w / 2, left), left + n.width - D.w);
   if (!skipSelf) {
@@ -406,7 +398,7 @@ function familyRaw(tree: TreeData, focusId: PersonId, up: number, down: number):
     const ancCx = placeAnc(ancBuilder, anc, 0, 0, true);
     const shift = focusCx - ancCx;
     for (const c of ancBuilder.cards) b.card({ ...c, x: c.x + shift });
-    for (const l of ancBuilder.lines) b.line(l.points.map(([x, y]) => [x + shift, y] as [number, number]), l.dashed);
+    for (const l of ancBuilder.lines) b.addLine(transformLine(l, ([x, y]) => [x + shift, y]));
   } else if (anc.moreAbove) {
     b.cards.find((c) => c.personId === focusId && c.role === 'main')!.moreAbove = true;
   }
@@ -422,6 +414,22 @@ function familyRaw(tree: TreeData, focusId: PersonId, up: number, down: number):
     const rowLeft = Math.min(...b.cards.filter((c) => c.y === 0).map((c) => c.x));
     const busY = -D.vGap / 2;
     const hasParents = anc.parents.length > 0;
+    const junctionX = findParentsDropX(b.lines, focusCx) ?? focusCx;
+    const shared = new Set(anc.family?.children.map((c) => c.id));
+    const parentCards = b.cards.filter((card) => card.y === -ROW_());
+    const siblingRoute = (childId: string): Partial<LinkLine> | undefined => {
+      const lead: LinkLine['points'] = [[junctionX, busY]];
+      if (shared.has(childId)) return { familyId: anc.family!.id, childId, lead };
+      // A half-sibling shares only part of the couple line. Stop at the
+      // common parent and never imply a link to the other partner.
+      for (const family of parentFamiliesOf(tree, childId)) {
+        const parent = parentCards.find((c) => family.partners.includes(c.personId));
+        if (!parent) continue;
+        const y = parent.y + (parentCards.length > 1 ? D.h / 2 : D.h);
+        lead.unshift([parent.x + D.w / 2, y], [junctionX, y]);
+        return { familyId: family.id, childId, lead };
+      }
+    };
     siblings.forEach((s, i) => {
       const x = rowLeft - (siblings.length - i) * (D.w + D.hGap);
       b.card({ personId: s.id, x, y: 0, role: s.half ? 'halfSibling' : 'sibling' });
@@ -432,16 +440,16 @@ function familyRaw(tree: TreeData, focusId: PersonId, up: number, down: number):
             [x + D.w / 2, 0],
           ],
           s.half,
+          siblingRoute(s.id),
         );
       }
     });
     if (hasParents) {
       const firstCx = rowLeft - siblings.length * (D.w + D.hGap) + D.w / 2;
       // Шина от братьев до линии, идущей от родителей к человеку
-      const parentsDropX = findParentsDropX(b.lines, focusCx);
       b.line([
         [firstCx, busY],
-        [parentsDropX ?? focusCx, busY],
+        [junctionX, busY],
       ]);
     }
   }
@@ -639,10 +647,7 @@ function mergeBranch(b: Builder, sub: Builder): void {
   }
   for (const l of sub.lines) {
     const pts = rerouted.get(l) ?? l.points;
-    b.line(
-      pts.map(([x, y]) => [x + shift, y] as [number, number]),
-      l.dashed,
-    );
+    b.addLine(transformLine({ ...l, points: pts }, ([x, y]) => [x + shift, y]));
   }
 }
 

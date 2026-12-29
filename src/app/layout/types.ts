@@ -29,12 +29,22 @@ export interface CardBox {
   dir?: 'h' | 'hr';
 }
 
-/** Линия связи — ломаная из точек */
+export type Point = [number, number];
+
 export interface LinkLine {
   key: string;
-  points: [number, number][];
+  points: Point[];
+  /** Family and child served by this connector, when applicable. */
+  familyId?: string;
+  childId?: PersonId;
+  /** Shared segments to follow before reaching this child's own line. */
+  lead?: Point[];
   /** Пунктир: развод, приёмный ребёнок, единокровные братья/сёстры */
   dashed?: boolean;
+}
+
+export function transformLine(line: LinkLine, map: (point: Point) => Point): LinkLine {
+  return { ...line, points: line.points.map(map), lead: line.lead?.map(map) };
 }
 
 export interface Bounds {
@@ -46,6 +56,8 @@ export interface Bounds {
 
 export interface ChartLayout {
   paths?: {cls:string; d:string}[];
+  /** Individual connectors for layouts that batch the base drawing into paths. */
+  connectors?: LinkLine[];
   cards: CardBox[];
   lines: LinkLine[];
   bounds: Bounds;

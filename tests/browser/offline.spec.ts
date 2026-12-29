@@ -1330,3 +1330,54 @@ test('Resume preserves the chosen chart but opening a different tree starts with
   await expect(picker).toHaveValue('all');
   await expect.poll(() => fullyVisiblePeople(p)).toBe(2);
 });
+
+test('selecting a person traces only their parents and grandparents, without changing focus or records', async ({
+  page: p,
+}) => {
+  await p.locator('.welcome .btn-ghost').click();
+  const { focus, picker } = focusControls(p);
+  const links = p.locator('.ancestry-lines polyline');
+  const ancestors = p.locator('.card.ancestor:not(.duplicate)');
+  await expect(links).toHaveCount(0);
+  await focus.click();
+  await expect(ancestors).toHaveCount(6);
+  await expect(ancestors.filter({ hasText: 'Serhii' })).toHaveCount(1);
+  await expect(ancestors.filter({ hasText: 'Halyna' })).toHaveCount(1);
+  await expect(ancestors.filter({ hasText: 'Petro' })).toHaveCount(0);
+  await expect(ancestors.filter({ hasText: 'Kira' })).toHaveCount(0);
+  await expect(p.locator('.ancestry-lines')).toBeVisible();
+  expect(
+    await links.first().evaluate((el) => {
+      const style = getComputedStyle(el);
+      return (
+        style.pointerEvents === 'none' &&
+        style.stroke !== 'none' &&
+        style.vectorEffect === 'non-scaling-stroke'
+      );
+    }),
+  ).toBe(true);
+  await p.locator('.card[aria-label^="Serhii "]').first().click();
+  await expect(focus).toHaveAttribute('aria-label', /^Oleksii /);
+  await expect(ancestors.filter({ hasText: 'Petro' })).toHaveCount(1);
+  await expect(ancestors.filter({ hasText: 'Halyna' })).toHaveCount(0);
+  await p.goBack();
+  await expect(ancestors.filter({ hasText: 'Halyna' })).toHaveCount(1);
+  await p.locator('.rotate-btn').click();
+  await expect(p.locator('.ancestry-lines')).toBeVisible();
+  await p.locator('.rotate-btn').click();
+  for (const kind of ['singleTree', 'family', 'ancestors', 'butterfly']) {
+    await picker.selectOption(kind);
+    await expect(links.first()).toBeAttached();
+  }
+  await picker.selectOption('fan');
+  await expect(p.locator('.fan-seg.ancestor')).toHaveCount(6);
+  await picker.selectOption('tree:ancestors');
+  await expect(p.locator('.art-branch.ancestor').first()).toBeAttached();
+  await picker.selectOption('tree:clan');
+  await expect(p.locator('.grove-link.child.on-path')).toHaveCount(3);
+  await picker.selectOption('family');
+  await p.locator('.editor-head-actions button').last().click();
+  await expect(links).toHaveCount(0);
+  await expect(ancestors).toHaveCount(0);
+  await expect(p.locator('.toolbar-buttons > button').first()).toBeDisabled();
+});
